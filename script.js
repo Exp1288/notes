@@ -1,10 +1,7 @@
 const $ = function (id) { return document.getElementById(id); };
 
 const titleInput = $("note-title");
-const textInput = $("note-text");
-const addButton = $("add-note");
 const notesList = $("notes-list");
-const folderNav = $("folders");
 const folderSelect = $("note-folder");
 const statusEl = $("sync-status");
 const authMsg = $("auth-msg");
@@ -13,6 +10,9 @@ const KEY = "my-notes-v2";
 const SETTINGS_KEY = "my-notes-settings";
 const MAX_TITLE = 200, MAX_TEXT = 20000, MAX_FOLDER = 50;
 const ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
+const HEX = /^#[0-9a-f]{6}$/i;
+const IMG_RE = /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/;
+const MAX_IMG = 45000; // сервер принимает до ~60 КБ на запись
 
 /* ---------- Данные ---------- */
 
@@ -45,7 +45,6 @@ function ensure(d) {
 }
 
 let db = ensure(loadData());
-let current = "all"; // "all" | "none" | id папки
 
 function persist() {
     try { localStorage.setItem(KEY, JSON.stringify(db)); }
@@ -89,6 +88,8 @@ function el(tag, cls, text) {
     if (text !== undefined) node.textContent = text;
     return node;
 }
+
+function saveUI() { localStorage.setItem("my-notes-ui", JSON.stringify(ui)); }
 
 // Оставляем только безопасное форматирование: жирный, курсив, размер и шрифт
 function sanitize(html) {
@@ -190,7 +191,7 @@ function renderSide() {
         d.addEventListener("toggle", function () {
             ui.closed = ui.closed.filter(function (x) { return x !== f.id; });
             if (!d.open) ui.closed.push(f.id);
-            localStorage.setItem("my-notes-ui", JSON.stringify(ui));
+            saveUI();
         });
         d.append(folderSummary(f));
         live.filter(function (n) { return folderOf(n) === f.id; }).forEach(function (n) { d.append(item(n)); });
@@ -235,6 +236,7 @@ function renderEditor() {
     $("editor").hidden = !n;
     if (!n) return;
     const typing = $("editor").contains(document.activeElement);
+    if (loadedId !== n.id) savedRange = null; // выделение прошлой заметки не должно применяться к новой
     if (loadedId !== n.id || (n.updatedAt !== loadedVer && !typing)) {
         titleInput.value = n.title;
         editorEl.innerHTML = toHTML(n);
@@ -481,15 +483,9 @@ $("pool-box").addEventListener("toggle", function () {
     saveUI();
 });
 
-/* Холст */
+/* ---------- Общие функции холста (сам холст находится в canvas.js) ---------- */
 
-const pan = { x: 20, y: 20 };
-let zoom = 1, linkMode = false, linkFrom = null, selLink = null, canvasId = ui.canvas || null;
-const HEX = /^#[0-9a-f]{6}$/i;
-const IMG_RE = /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/;
-const MAX_IMG = 45000; // сервер принимает до ~60 КБ на запись
-
-function saveUI() { localStorage.setItem("my-notes-ui", JSON.stringify(ui)); }
+let canvasId = ui.canvas || null;
 const liveCanvases = function () { return db.canvases.filter(function (c) { return !c.deleted; }); };
 const noteOf = function (b) { return db.notes.find(function (n) { return n.id === b.ref && !n.deleted; }); };
 
@@ -517,6 +513,17 @@ function migrateCanvas() {
 }
 migrateCanvas();
 
+// Удалённые блоки хранят содержимое сутки (чтобы работала отмена), потом его стираем
+function purgeDeleted() {
+    const limit = Date.now() - 24 * 3600 * 1000;
+    let n = 0;
+    db.blocks.forEach(function (b) {
+        if (b.deleted && b.updatedAt < limit && (b.text || b.src)) { b.text = ""; b.src = ""; touch(b); n++; }
+    });
+    if (n) persist();
+}
+purgeDeleted();
+
 function curCanvas() {
     let c = liveCanvases().find(function (x) { return x.id === canvasId; }) || liveCanvases()[0];
     if (!c) {
@@ -526,30 +533,6 @@ function curCanvas() {
     }
     canvasId = c.id;
     return c;
-}
-
-function setTransform() {
-    $("plane").style.transform = "translate(" + pan.x + "px," + pan.y + "px) scale(" + zoom + ")";
-    $("zoom-label").textContent = Math.round(zoom * 100) + "%";
-}
-
-function zoomAt(factor, px, py) {
-    const nz = Math.min(2.5, Math.max(0.3, zoom * factor));
-    pan.x = px - (px - pan.x) * (nz / zoom);
-    pan.y = py - (py - pan.y) * (nz / zoom);
-    zoom = nz;
-    setTransform();
-}
-
-function addBlock(type, props) {
-    const c = curCanvas();
-    db.blocks.push(Object.assign({
-        id: crypto.randomUUID(), canvasId: c.id, type: type, ref: null, text: "", src: "",
-        x: Math.round((40 - pan.x) / zoom + Math.random() * 60), y: Math.round((40 - pan.y) / zoom + Math.random() * 60),
-        links: [], updatedAt: Date.now(), deleted: false, dirty: true
-    }, props));
-    save();
-    renderCanvas();
 }
 
 // Фото уменьшаем в браузере, чтобы оно поместилось в синхронизацию
@@ -563,7 +546,10 @@ function readImage(file, done) {
                 const c = document.createElement("canvas");
                 c.width = Math.max(1, Math.round(img.width * scale));
                 c.height = Math.max(1, Math.round(img.height * scale));
-                c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+                const ctx = c.getContext("2d");
+                ctx.fillStyle = "#fff"; // иначе прозрачные PNG становятся чёрными
+                ctx.fillRect(0, 0, c.width, c.height);
+                ctx.drawImage(img, 0, 0, c.width, c.height);
                 out = c.toDataURL("image/jpeg", q);
                 q -= 0.1; scale *= 0.85;
             } while (out.length > MAX_IMG && q > 0.15);
@@ -575,308 +561,7 @@ function readImage(file, done) {
     reader.readAsDataURL(file);
 }
 
-function drawLinks(svg, blocks, els) {
-    svg.replaceChildren();
-    const center = function (b) { const e = els[b.id]; return [b.x + e.offsetWidth / 2, b.y + e.offsetHeight / 2]; };
-    blocks.forEach(function (a) {
-        (a.links || []).forEach(function (lk) {
-            const t = blocks.find(function (x) { return x.id === lk.to; });
-            if (!t || !els[a.id] || !els[t.id]) return;
-            const p = center(a), q = center(t);
-            const make = function (cls) {
-                const l = document.createElementNS("http://www.w3.org/2000/svg", "line");
-                l.setAttribute("class", cls);
-                l.setAttribute("x1", p[0]); l.setAttribute("y1", p[1]);
-                l.setAttribute("x2", q[0]); l.setAttribute("y2", q[1]);
-                return l;
-            };
-            const sel = selLink && selLink.from === a.id && selLink.to === lk.to;
-            const vis = make("vis" + (sel ? " sel" : ""));
-            if (HEX.test(lk.color || "")) vis.style.stroke = lk.color;
-            const hit = make("hit"); // широкая невидимая линия, чтобы удобно попадать
-            hit.addEventListener("click", function () { selLink = { from: a.id, to: lk.to }; renderCanvas(); });
-            svg.append(vis, hit);
-        });
-    });
-}
-
-function pickLink(b) {
-    if (!linkFrom) { linkFrom = b.id; }
-    else if (linkFrom !== b.id) {
-        const a = db.blocks.find(function (x) { return x.id === linkFrom; });
-        if (a && !(a.links || []).some(function (l) { return l.to === b.id; })) {
-            a.links = (a.links || []).concat({ to: b.id, color: null });
-            touch(a);
-            save();
-        }
-        linkFrom = null;
-    } else { linkFrom = null; }
-    renderCanvas();
-}
-
-function selectedLink() {
-    if (!selLink) return null;
-    const a = db.blocks.find(function (b) { return b.id === selLink.from && !b.deleted; });
-    const l = a && (a.links || []).find(function (x) { return x.to === selLink.to; });
-    return l ? { a: a, l: l } : null;
-}
-
-function renderCanvas() {
-    const active = document.activeElement;
-    if (active && active.tagName === "TEXTAREA" && $("plane").contains(active)) return; // не мешаем печатать
-
-    const c = curCanvas();
-    const sel = $("canvas-select");
-    sel.replaceChildren();
-    liveCanvases().forEach(function (x) { const o = el("option", "", x.name); o.value = x.id; sel.append(o); });
-    sel.value = c.id;
-
-    const blocks = db.blocks.filter(function (b) {
-        return !b.deleted && b.canvasId === c.id && (b.type !== "note" || noteOf(b));
-    });
-    const used = new Set(blocks.filter(function (b) { return b.type === "note"; }).map(function (b) { return b.ref; }));
-    const add = $("canvas-add");
-    add.replaceChildren();
-    const first = el("option", "", "Добавить заметку…");
-    first.value = "";
-    add.append(first);
-    const free = db.notes.filter(function (n) { return !n.deleted && !used.has(n.id); })
-        .sort(function (a, b) { return (a.title || "").localeCompare(b.title || ""); });
-    const group = function (label, list) {
-        if (!list.length) return;
-        const g = document.createElement("optgroup");
-        g.label = label;
-        list.forEach(function (n) {
-            const o = el("option", "", n.title || "Без названия");
-            o.value = n.id;
-            g.append(o);
-        });
-        add.append(g);
-    };
-    liveFolders().forEach(function (f) {
-        group("📁 " + f.name, free.filter(function (n) { return folderOf(n) === f.id; }));
-    });
-    group("Без папки", free.filter(function (n) { return !folderOf(n); }));
-    $("link-mode").classList.toggle("on", linkMode);
-
-    const s = selectedLink();
-    if (!s) selLink = null;
-    $("link-bar").hidden = !s;
-    $("link-color").value = s && HEX.test(s.l.color || "") ? s.l.color : (settings.accent || "#315efb");
-
-    const plane = $("plane");
-    plane.replaceChildren();
-    setTransform();
-    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-    svg.setAttribute("class", "links");
-    plane.append(svg);
-    const els = {};
-
-    blocks.forEach(function (b) {
-        const card = el("div", "card " + b.type + (linkFrom === b.id ? " picked" : ""));
-        card.style.left = b.x + "px";
-        card.style.top = b.y + "px";
-        els[b.id] = card;
-        if (b.w && b.type !== "note") card.style.width = b.w + "px";
-
-        const bar = el("div", "card-bar");
-        if (b.type === "note") {
-            const open = el("button", "icon mini", "↗");
-            open.title = "Открыть заметку";
-            open.addEventListener("click", function () { openNote(b.ref); });
-            bar.append(open);
-        }
-        const del = el("button", "icon mini", "✕");
-        del.title = "Убрать с холста";
-        del.addEventListener("click", function () { tombstone(b); save(); renderCanvas(); });
-        bar.append(del);
-        card.append(bar);
-
-        if (b.type === "note") {
-            const n = noteOf(b);
-            card.append(el("strong", "", n.title || "Без названия"), el("p", "", plain(toHTML(n)).slice(0, 90)));
-        } else if (b.type === "text") {
-            const ta = document.createElement("textarea");
-            ta.maxLength = 2000;
-            ta.placeholder = "Текст…";
-            ta.value = b.text;
-            if (b.h) ta.style.height = b.h + "px";
-            let tt = null;
-            ta.addEventListener("input", function () {
-                b.text = ta.value;
-                touch(b);
-                clearTimeout(tt);
-                tt = setTimeout(save, 500);
-            });
-            card.append(ta);
-        } else if (IMG_RE.test(b.src)) {
-            const im = document.createElement("img");
-            im.src = b.src;
-            im.alt = "";
-            im.draggable = false;
-            card.append(im);
-        }
-
-        if (b.type === "text" || (b.type === "image" && IMG_RE.test(b.src))) {
-            const grip = el("div", "resize-handle");
-            grip.title = "Потяните, чтобы изменить размер";
-            grip.addEventListener("pointerdown", function (e) {
-                e.stopPropagation();
-                const sx = e.clientX, sy = e.clientY, ow = card.offsetWidth;
-                const ta = card.querySelector("textarea"), oh = ta ? ta.offsetHeight : 0;
-                grip.setPointerCapture(e.pointerId);
-                const move = function (ev) {
-                    b.w = Math.round(Math.min(900, Math.max(120, ow + (ev.clientX - sx) / zoom)));
-                    card.style.width = b.w + "px";
-                    if (ta) {
-                        b.h = Math.round(Math.min(1000, Math.max(50, oh + (ev.clientY - sy) / zoom)));
-                        ta.style.height = b.h + "px";
-                    }
-                    drawLinks(svg, blocks, els);
-                };
-                const up = function () {
-                    grip.removeEventListener("pointermove", move);
-                    grip.removeEventListener("pointerup", up);
-                    grip.removeEventListener("pointercancel", up);
-                    touch(b);
-                    save();
-                };
-                grip.addEventListener("pointermove", move);
-                grip.addEventListener("pointerup", up);
-                grip.addEventListener("pointercancel", up);
-            });
-            card.append(grip);
-        }
-
-        card.addEventListener("pointerdown", function (e) {
-            if (e.target.closest("button, textarea, .resize-handle")) return;
-            e.stopPropagation();
-            if (linkMode) { pickLink(b); return; }
-            const sx = e.clientX, sy = e.clientY, ox = b.x, oy = b.y;
-            let moved = false;
-            card.setPointerCapture(e.pointerId);
-            const move = function (ev) {
-                moved = true;
-                b.x = Math.round(ox + (ev.clientX - sx) / zoom);
-                b.y = Math.round(oy + (ev.clientY - sy) / zoom);
-                card.style.left = b.x + "px";
-                card.style.top = b.y + "px";
-                drawLinks(svg, blocks, els);
-            };
-            const up = function () {
-                card.removeEventListener("pointermove", move);
-                card.removeEventListener("pointerup", up);
-                card.removeEventListener("pointercancel", up);
-                if (moved) { touch(b); save(); }
-            };
-            card.addEventListener("pointermove", move);
-            card.addEventListener("pointerup", up);
-            card.addEventListener("pointercancel", up);
-        });
-        plane.append(card);
-    });
-    drawLinks(svg, blocks, els);
-}
-
-// Панель инструментов холста
-$("canvas-add").addEventListener("change", function () {
-    const id = $("canvas-add").value;
-    if (id) addBlock("note", { ref: id });
-});
-$("canvas-text").addEventListener("click", function () { addBlock("text", {}); });
-$("canvas-img-btn").addEventListener("click", function () { $("canvas-img").click(); });
-$("canvas-img").addEventListener("change", function () {
-    const file = $("canvas-img").files[0];
-    $("canvas-img").value = "";
-    if (file && file.type.startsWith("image/") && file.size < 15 * 1024 * 1024) {
-        readImage(file, function (src) { addBlock("image", { src: src }); });
-    }
-});
-$("link-mode").addEventListener("click", function () { linkMode = !linkMode; linkFrom = null; renderCanvas(); });
-
-$("link-color").addEventListener("change", function () {
-    const s = selectedLink();
-    if (!s) return;
-    s.l.color = $("link-color").value;
-    touch(s.a);
-    save();
-    renderCanvas();
-});
-$("link-del").addEventListener("click", function () {
-    const s = selectedLink();
-    if (s) { s.a.links = s.a.links.filter(function (x) { return x !== s.l; }); touch(s.a); save(); }
-    selLink = null;
-    renderCanvas();
-});
-$("link-done").addEventListener("click", function () { selLink = null; renderCanvas(); });
-
-// Несколько холстов
-$("canvas-select").addEventListener("change", function () {
-    canvasId = $("canvas-select").value;
-    ui.canvas = canvasId;
-    saveUI();
-    selLink = null; linkFrom = null;
-    renderCanvas();
-});
-$("canvas-new").addEventListener("click", function () {
-    const name = (prompt("Название холста") || "").trim().slice(0, MAX_FOLDER);
-    if (!name) return;
-    const c = { id: crypto.randomUUID(), name: name, updatedAt: Date.now(), deleted: false, dirty: true };
-    db.canvases.push(c);
-    canvasId = ui.canvas = c.id;
-    saveUI();
-    save();
-    renderCanvas();
-});
-$("canvas-rename").addEventListener("click", function () {
-    const c = curCanvas();
-    const name = (prompt("Новое название", c.name) || "").trim().slice(0, MAX_FOLDER);
-    if (!name) return;
-    c.name = name;
-    touch(c);
-    save();
-    renderCanvas();
-});
-$("canvas-del").addEventListener("click", function () {
-    const c = curCanvas();
-    if (!confirm("Удалить холст «" + c.name + "»? Сами заметки останутся.")) return;
-    db.blocks.forEach(function (b) { if (b.canvasId === c.id && !b.deleted) tombstone(b); });
-    tombstone(c);
-    canvasId = ui.canvas = null;
-    saveUI();
-    save();
-    renderCanvas();
-});
-
-// Масштаб: кнопки и колесо мыши
-const canvasEl = $("canvas");
-const zoomCenter = function (f) { zoomAt(f, canvasEl.clientWidth / 2, canvasEl.clientHeight / 2); };
-$("zoom-in").addEventListener("click", function () { zoomCenter(1.2); });
-$("zoom-out").addEventListener("click", function () { zoomCenter(1 / 1.2); });
-$("zoom-reset").addEventListener("click", function () { zoom = 1; pan.x = 20; pan.y = 20; setTransform(); });
-canvasEl.addEventListener("wheel", function (e) {
-    e.preventDefault();
-    const r = canvasEl.getBoundingClientRect();
-    zoomAt(e.deltaY < 0 ? 1.1 : 1 / 1.1, e.clientX - r.left, e.clientY - r.top);
-}, { passive: false });
-
-// Перетаскивание самого холста (только за пустое место)
-canvasEl.addEventListener("pointerdown", function (e) {
-    if (e.target !== canvasEl && e.target !== $("plane")) return;
-    const sx = e.clientX, sy = e.clientY, ox = pan.x, oy = pan.y;
-    canvasEl.setPointerCapture(e.pointerId);
-    const move = function (ev) { pan.x = ox + ev.clientX - sx; pan.y = oy + ev.clientY - sy; setTransform(); };
-    const up = function () {
-        canvasEl.removeEventListener("pointermove", move);
-        canvasEl.removeEventListener("pointerup", up);
-        canvasEl.removeEventListener("pointercancel", up);
-    };
-    canvasEl.addEventListener("pointermove", move);
-    canvasEl.addEventListener("pointerup", up);
-    canvasEl.addEventListener("pointercancel", up);
-});
-
-/* Общая отрисовка */
+/* ---------- Общая отрисовка ---------- */
 
 document.querySelectorAll(".tab").forEach(function (b) {
     b.addEventListener("click", function () { view = b.dataset.view; render(); });
@@ -888,20 +573,62 @@ function render() {
     ["editor", "matrix", "canvas"].forEach(function (v) { $("view-" + v).hidden = v !== view; });
     if (view === "editor") renderEditor();
     else if (view === "matrix") renderMatrix();
-    else renderCanvas();
+    else if (typeof renderCanvas === "function") renderCanvas();
+}
+
+/* ---------- Проверка данных (с сервера и из файла) ---------- */
+
+const BLOCK_TYPES = ["note", "text", "image", "pic", "shape", "line"];
+const SHAPE_KINDS = ["rect", "ellipse", "diamond", "line", "arrow"];
+const idOk = function (v) { return typeof v === "string" && ID_RE.test(v); };
+
+// Приводим типы и обрезаем длину: данные не доверенные
+function cleanData(kind, d) {
+    d = d && typeof d === "object" ? d : {};
+    const num = function (v) { return typeof v === "number" && isFinite(v) ? Math.round(v) : 0; };
+    const coord = function (v) { return Math.max(-1000000, Math.min(1000000, num(v))); };
+    const size = function (v) { return typeof v === "number" && isFinite(v) ? Math.min(2000, Math.max(20, Math.round(v))) : null; };
+
+    if (kind === "folder" || kind === "canvas") return { name: String(d.name || "").slice(0, MAX_FOLDER) };
+    if (kind === "note") {
+        return Object.assign({ title: String(d.title || "").slice(0, MAX_TITLE), text: String(d.text || "").slice(0, MAX_TEXT),
+            folderId: idOk(d.folderId) ? d.folderId : null }, extras(d));
+    }
+    const type = BLOCK_TYPES.includes(d.type) ? d.type : "text";
+    return {
+        canvasId: idOk(d.canvasId) ? d.canvasId : "",
+        type: type,
+        ref: idOk(d.ref) ? d.ref : null,
+        text: String(d.text || "").slice(0, 2000),
+        src: typeof d.src === "string" && d.src.length <= MAX_IMG && IMG_RE.test(d.src) ? d.src : "",
+        x: coord(d.x), y: coord(d.y),
+        x2: type === "line" ? coord(d.x2) : null, y2: type === "line" ? coord(d.y2) : null,
+        w: size(d.w), h: size(d.h),
+        kind: SHAPE_KINDS.includes(d.kind) ? d.kind : null,
+        color: HEX.test(d.color || "") ? d.color : null,
+        z: Number.isInteger(d.z) ? Math.max(0, Math.min(1000000, d.z)) : 0,
+        group: idOk(d.group) ? d.group : null,
+        links: Array.isArray(d.links)
+            ? d.links.filter(function (l) { return l && idOk(l.to); }).slice(0, 50)
+                .map(function (l) { return { to: l.to, color: HEX.test(l.color || "") ? l.color : null }; }) : []
+    };
 }
 
 /* ---------- Экспорт / импорт ---------- */
 
 $("export-notes").addEventListener("click", function () {
     const backup = {
-        version: 2,
+        version: 3,
         folders: liveFolders().map(function (f) { return { id: f.id, name: f.name }; }),
         notes: db.notes.filter(function (n) { return !n.deleted; }).map(function (n) {
             return Object.assign({ id: n.id, title: n.title, text: n.text, folderId: folderOf(n) }, extras(n));
+        }),
+        canvases: liveCanvases().map(function (c) { return { id: c.id, name: c.name }; }),
+        blocks: db.blocks.filter(function (b) { return !b.deleted; }).map(function (b) {
+            return Object.assign({ id: b.id }, cleanData("block", b));
         })
     };
-    const blob = new Blob([JSON.stringify(backup, null, 2)], { type: "application/json" });
+    const blob = new Blob([JSON.stringify(backup)], { type: "application/json" });
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.href = url;
@@ -919,17 +646,27 @@ function parseBackup(raw) {
     if (!Array.isArray(notes) || !Array.isArray(folders)) return null;
     if (notes.length > 5000 || folders.length > 500) return null;
 
+    const hasCanvas = !Array.isArray(raw) && Array.isArray(raw.canvases) && Array.isArray(raw.blocks);
+    const canvases = hasCanvas ? raw.canvases : [], blocks = hasCanvas ? raw.blocks : [];
+    if (canvases.length > 200 || blocks.length > 20000) return null;
+
     const okId = function (x) { return x && typeof x.id === "string" && ID_RE.test(x.id); };
     if (!folders.every(function (f) { return okId(f) && typeof f.name === "string"; })) return null;
     if (!notes.every(function (n) { return okId(n) && typeof n.title === "string" && typeof n.text === "string"; })) return null;
+    if (!canvases.every(function (c) { return okId(c) && typeof c.name === "string"; })) return null;
+    if (!blocks.every(okId)) return null;
 
     const folderIds = new Set(folders.map(function (f) { return f.id; }));
+    const canvasIds = new Set(canvases.map(function (c) { return c.id; }));
     return {
         folders: folders.map(function (f) { return { id: f.id, name: f.name.slice(0, MAX_FOLDER) }; }),
         notes: notes.map(function (n) {
             return { id: n.id, title: n.title.slice(0, MAX_TITLE), text: n.text.slice(0, MAX_TEXT),
                      folderId: folderIds.has(n.folderId) ? n.folderId : null, ...extras(n) };
-        })
+        }),
+        canvases: hasCanvas ? canvases.map(function (c) { return { id: c.id, name: c.name.slice(0, MAX_FOLDER) }; }) : null,
+        blocks: hasCanvas ? blocks.map(function (b) { return Object.assign(cleanData("block", b), { id: b.id }); })
+            .filter(function (b) { return b.type === "pic" || canvasIds.has(b.canvasId); }) : null
     };
 }
 
@@ -958,13 +695,18 @@ $("import-file").addEventListener("change", function () {
         try {
             const data = parseBackup(JSON.parse(reader.result));
             if (!data) { alert("Файл имеет неправильный формат."); return; }
-            if (!confirm("Импорт заменит все текущие заметки. Продолжить?")) return;
+            const what = data.canvases ? "заметки и холсты" : "заметки";
+            if (!confirm("Импорт заменит все текущие " + what + ". Продолжить?")) return;
 
             db.notes = replaceAll(data.notes, db.notes);
             db.folders = replaceAll(data.folders, db.folders);
+            if (data.canvases) {
+                db.canvases = replaceAll(data.canvases, db.canvases);
+                db.blocks = replaceAll(data.blocks, db.blocks);
+            }
             save();
             render();
-            alert("Заметки успешно восстановлены.");
+            alert("Данные успешно восстановлены.");
         } catch (error) {
             alert("Не удалось прочитать файл. Проверь JSON-копию.");
         } finally {
@@ -1015,6 +757,8 @@ applySettings();
 
 const cfg = window.NOTES_CONFIG || {};
 let sb = null, user = null, syncing = false, syncTimer = null;
+let channel = null, rtLive = false;
+const pendingRemote = [];
 
 if (window.supabase && cfg.supabaseUrl && cfg.supabaseKey) {
     sb = window.supabase.createClient(cfg.supabaseUrl, cfg.supabaseKey, {
@@ -1038,75 +782,67 @@ function toRow(kind, item) {
         folder: { name: item.name },
         canvas: { name: item.name },
         note: { title: item.title, text: item.text, folderId: item.folderId, rich: !!item.rich, quad: item.quad == null ? null : item.quad },
-        block: { canvasId: item.canvasId, type: item.type, ref: item.ref, text: item.text, src: item.src, x: item.x, y: item.y, w: item.w == null ? null : item.w, h: item.h == null ? null : item.h, links: item.links || [] }
+        block: {
+            canvasId: item.canvasId, type: item.type, ref: item.ref, text: item.text, src: item.src,
+            x: item.x, y: item.y, x2: item.x2 == null ? null : item.x2, y2: item.y2 == null ? null : item.y2,
+            w: item.w == null ? null : item.w, h: item.h == null ? null : item.h,
+            kind: item.kind || null, color: item.color || null, z: item.z | 0, group: item.group || null,
+            links: item.links || []
+        }
     }[kind];
     return { user_id: user.id, id: item.id, kind: kind, data: data, updated_at: item.updatedAt, deleted: !!item.deleted };
 }
 
-// Данные с сервера не доверенные: приводим типы и обрезаем длину
+// Применяет строку с сервера. Возвращает true, если данные на устройстве изменились
 function applyRemote(row) {
-    if (!ID_RE.test(String(row.id))) return;
+    if (!row || !ID_RE.test(String(row.id))) return false;
     const lists = { folder: db.folders, note: db.notes, canvas: db.canvases, block: db.blocks };
     const list = lists[row.kind];
-    if (!list) return;
+    if (!list) return false;
     const local = list.find(function (x) { return x.id === row.id; });
-    if (local && local.updatedAt >= row.updated_at) return; // побеждает более новая версия
+    if (local && local.updatedAt >= Number(row.updated_at)) return false; // побеждает более новая версия
 
-    const d = row.data || {};
-    const idOk = function (v) { return typeof v === "string" && ID_RE.test(v); };
-    const num = function (v) { return typeof v === "number" && isFinite(v) ? Math.round(v) : 0; };
-    const size = function (v, min, max) { return typeof v === "number" && isFinite(v) ? Math.min(max, Math.max(min, Math.round(v))) : null; };
-    let item;
-    if (row.kind === "folder" || row.kind === "canvas") {
-        item = { name: String(d.name || "").slice(0, MAX_FOLDER) };
-    } else if (row.kind === "note") {
-        item = Object.assign({ title: String(d.title || "").slice(0, MAX_TITLE), text: String(d.text || "").slice(0, MAX_TEXT),
-            folderId: idOk(d.folderId) ? d.folderId : null }, extras(d));
-    } else {
-        item = {
-            canvasId: idOk(d.canvasId) ? d.canvasId : "",
-            type: ["note", "text", "image", "pic"].includes(d.type) ? d.type : "text",
-            ref: idOk(d.ref) ? d.ref : null,
-            text: String(d.text || "").slice(0, 2000),
-            src: typeof d.src === "string" && d.src.length <= MAX_IMG && IMG_RE.test(d.src) ? d.src : "",
-            x: num(d.x), y: num(d.y), w: size(d.w, 120, 900), h: size(d.h, 50, 1000),
-            links: Array.isArray(d.links)
-                ? d.links.filter(function (l) { return l && idOk(l.to); }).slice(0, 50)
-                    .map(function (l) { return { to: l.to, color: HEX.test(l.color || "") ? l.color : null }; }) : []
-        };
-    }
+    const item = cleanData(row.kind, row.data);
     Object.assign(item, { id: row.id, updatedAt: Number(row.updated_at), deleted: !!row.deleted, dirty: false });
     if (local) Object.assign(local, item); else list.push(item);
+    return true;
 }
 
 async function pull() {
     // Берём с запасом в 5 секунд: так не потеряем строки, записанные почти одновременно
     let since = db.lastPull ? new Date(Date.parse(db.lastPull) - 5000).toISOString() : null;
-    let last = db.lastPull;
-    for (;;) {
-        let q = sb.from("items").select("*").order("synced_at", { ascending: true }).limit(1000);
-        if (since) q = q.gt("synced_at", since);
+    let last = db.lastPull, changed = false;
+    for (let guard = 0; guard < 200; guard++) {
+        let q = sb.from("items").select("*")
+            .order("synced_at", { ascending: true }).order("id", { ascending: true }).limit(1000);
+        if (since) q = q.gte("synced_at", since); // gte + повторное применение безопасно: побеждает более новая версия
         const res = await q;
         if (res.error) throw res.error;
-        res.data.forEach(applyRemote);
-        if (res.data.length) { last = since = res.data[res.data.length - 1].synced_at; }
-        if (res.data.length < 1000) break;
+        res.data.forEach(function (r) { if (applyRemote(r)) changed = true; });
+        if (!res.data.length) break;
+        const newest = res.data[res.data.length - 1].synced_at;
+        last = newest;
+        if (res.data.length < 1000 || newest === since) break;
+        since = newest;
     }
     db.lastPull = last;
+    return changed;
 }
 
 async function push() {
     const dirty = allItems().filter(function (pair) { return pair[1].dirty; });
-    if (!dirty.length) return;
-
-    const versions = dirty.map(function (p) { return p[1].updatedAt; });
-    const res = await sb.from("items").upsert(
-        dirty.map(function (p) { return toRow(p[0], p[1]); }),
-        { onConflict: "user_id,id" }
-    );
-    if (res.error) throw res.error;
-    // Если заметку изменили во время отправки, она останется «грязной» и уйдёт в следующий раз
-    dirty.forEach(function (p, i) { if (p[1].updatedAt === versions[i]) p[1].dirty = false; });
+    // Отправляем небольшими пачками, чтобы запрос не был слишком тяжёлым
+    for (let i = 0; i < dirty.length; i += 50) {
+        const part = dirty.slice(i, i + 50);
+        const versions = part.map(function (p) { return p[1].updatedAt; });
+        const res = await sb.from("items").upsert(
+            part.map(function (p) { return toRow(p[0], p[1]); }),
+            { onConflict: "user_id,id" }
+        );
+        if (res.error) throw res.error;
+        // Если запись изменили во время отправки, она останется «грязной» и уйдёт в следующий раз
+        part.forEach(function (p, k) { if (p[1].updatedAt === versions[k]) p[1].dirty = false; });
+    }
 }
 
 async function sync() {
@@ -1114,11 +850,12 @@ async function sync() {
     syncing = true;
     setStatus("Синхронизация…");
     try {
-        await pull();   // сначала забираем чужие изменения, чтобы не затереть более новые
+        const changed = await pull();   // сначала забираем чужие изменения, чтобы не затереть более новые
         await push();
         persist();
-        render();
-        setStatus("Синхронизировано " + new Date().toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" }));
+        if (changed) render();
+        setStatus("Синхронизировано " + new Date().toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" }) +
+            (rtLive ? " · онлайн" : ""));
     } catch (e) {
         console.error(e);
         setStatus("Ошибка синхронизации");
@@ -1132,18 +869,54 @@ function scheduleSync() {
     syncTimer = setTimeout(sync, 800);
 }
 
+/* Изменения с других устройств приходят сразу (Supabase Realtime) */
+
+function stopRealtime() {
+    if (channel && sb) { try { sb.removeChannel(channel); } catch (e) { /* ничего страшного */ } }
+    channel = null;
+    rtLive = false;
+}
+
+function startRealtime() {
+    stopRealtime();
+    if (!sb || !user || typeof sb.channel !== "function") return;
+    channel = sb.channel("items-" + user.id)
+        .on("postgres_changes",
+            { event: "*", schema: "public", table: "items", filter: "user_id=eq." + user.id },
+            function (payload) {
+                const row = payload && payload.new;
+                if (!row || !row.id) return;
+                if (!row.data) { scheduleSync(); return; } // в событии нет данных: забираем обычной синхронизацией
+                // Пока пользователь двигает объект на холсте, чужие изменения ждут окончания жеста
+                if (typeof canvasBusy === "function" && canvasBusy()) { pendingRemote.push(row); return; }
+                if (applyRemote(row)) { persist(); render(); }
+            })
+        .subscribe(function (status) {
+            rtLive = status === "SUBSCRIBED";
+            if (rtLive) scheduleSync();
+        });
+}
+
+function flushRemote() {
+    if (!pendingRemote.length) return;
+    let changed = false;
+    pendingRemote.splice(0).forEach(function (r) { if (applyRemote(r)) changed = true; });
+    if (changed) { persist(); render(); }
+}
+
 function setUser(u) {
     user = u;
     $("auth-out").hidden = !!u;
     $("auth-in").hidden = !u;
     $("user-email").textContent = u ? u.email : "";
-    if (!u) { setStatus(sb ? "Не выполнен вход" : ""); return; }
+    if (!u) { stopRealtime(); setStatus(sb ? "Не выполнен вход" : ""); return; }
 
     // Если на устройстве данные другого аккаунта, не смешиваем их
     if (db.owner && db.owner !== u.id) db = ensure({ notes: [], folders: [], lastPull: null, owner: null });
     db.owner = u.id;
     persist();
     render();
+    startRealtime();
     setTimeout(sync, 0);
 }
 
@@ -1176,6 +949,7 @@ if (!sb) {
     $("auth-pass").addEventListener("keydown", function (e) { if (e.key === "Enter") authenticate(false); });
     $("sync-now").addEventListener("click", sync);
     $("logout").addEventListener("click", async function () {
+        stopRealtime();
         await sb.auth.signOut();
         if (confirm("Удалить заметки с этого устройства? В облаке они сохранятся.")) {
             db = ensure({ notes: [], folders: [], lastPull: null, owner: null });

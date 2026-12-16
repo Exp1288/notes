@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self' https://*.supabase.co; object-src 'none'; base-uri 'none'; form-action 'none'">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self' https://*.supabase.co wss://*.supabase.co; object-src 'none'; base-uri 'none'; form-action 'none'">
     <meta name="referrer" content="no-referrer">
     <meta name="theme-color" content="#ffffff">
     <link rel="manifest" href="manifest.json">
@@ -24,46 +24,46 @@
             </div>
             <div id="notes-list"></div>
             <details class="panel">
-            <summary>Настройки и аккаунт</summary>
-            <div class="panel-body">
-                <h2>Внешний вид</h2>
-                <label>Тема
-                    <select id="set-theme">
-                        <option value="system">Как в системе</option>
-                        <option value="light">Светлая</option>
-                        <option value="dark">Тёмная</option>
-                    </select>
-                </label>
-                <label>Цвет кнопок
-                    <input id="set-accent" type="color">
-                </label>
-                <label>Размер текста
-                    <select id="set-font">
-                        <option value="14">Мелкий</option>
-                        <option value="16">Обычный</option>
-                        <option value="18">Крупный</option>
-                    </select>
-                </label>
+                <summary>Настройки и аккаунт</summary>
+                <div class="panel-body">
+                    <h2>Внешний вид</h2>
+                    <label>Тема
+                        <select id="set-theme">
+                            <option value="system">Как в системе</option>
+                            <option value="light">Светлая</option>
+                            <option value="dark">Тёмная</option>
+                        </select>
+                    </label>
+                    <label>Цвет кнопок
+                        <input id="set-accent" type="color">
+                    </label>
+                    <label>Размер текста
+                        <select id="set-font">
+                            <option value="14">Мелкий</option>
+                            <option value="16">Обычный</option>
+                            <option value="18">Крупный</option>
+                        </select>
+                    </label>
 
-                <h2>Синхронизация</h2>
-                <div id="auth-out" hidden>
-                    <input id="auth-email" type="email" placeholder="Email" autocomplete="email">
-                    <input id="auth-pass" type="password" placeholder="Пароль (от 8 символов)" autocomplete="current-password">
-                    <div class="row">
-                        <button id="auth-in-btn">Войти</button>
-                        <button id="auth-up-btn" class="secondary">Создать аккаунт</button>
+                    <h2>Синхронизация</h2>
+                    <div id="auth-out" hidden>
+                        <input id="auth-email" type="email" placeholder="Email" autocomplete="email">
+                        <input id="auth-pass" type="password" placeholder="Пароль (от 8 символов)" autocomplete="current-password">
+                        <div class="row">
+                            <button id="auth-in-btn">Войти</button>
+                            <button id="auth-up-btn" class="secondary">Создать аккаунт</button>
+                        </div>
                     </div>
-                </div>
-                <div id="auth-in" hidden>
-                    <p>Вы вошли как <strong id="user-email"></strong></p>
-                    <div class="row">
-                        <button id="sync-now">Синхронизировать</button>
-                        <button id="logout" class="secondary">Выйти</button>
+                    <div id="auth-in" hidden>
+                        <p>Вы вошли как <strong id="user-email"></strong></p>
+                        <div class="row">
+                            <button id="sync-now">Синхронизировать</button>
+                            <button id="logout" class="secondary">Выйти</button>
+                        </div>
                     </div>
+                    <p id="auth-msg" class="hint"></p>
                 </div>
-                <p id="auth-msg" class="hint"></p>
-            </div>
-        </details>
+            </details>
             <div class="backup-controls">
                 <button id="export-notes" class="secondary">Экспорт</button>
                 <button id="import-notes" class="secondary">Импорт</button>
@@ -146,28 +146,63 @@
                     <button id="canvas-new" class="secondary" title="Новый холст">＋</button>
                     <button id="canvas-rename" class="secondary" title="Переименовать холст">✎</button>
                     <button id="canvas-del" class="secondary" title="Удалить холст">🗑</button>
-                </div>
-                <div class="row canvas-tools">
                     <select id="canvas-add" aria-label="Добавить заметку"></select>
-                    <button id="canvas-text" class="secondary">Текст</button>
-                    <button id="canvas-img-btn" class="secondary">Фото</button>
-                    <input id="canvas-img" type="file" accept="image/*" hidden>
-                    <button id="link-mode" class="secondary">Связать</button>
                 </div>
-                <div class="row canvas-tools">
-                    <button id="zoom-out" class="secondary" title="Уменьшить">−</button>
-                    <span id="zoom-label" class="hint">100%</span>
-                    <button id="zoom-in" class="secondary" title="Увеличить">＋</button>
-                    <button id="zoom-reset" class="secondary">Сбросить</button>
+
+                <div id="canvas" class="canvas" data-tool="select">
+                    <div id="plane" class="plane"></div>
+
+                    <div id="cv-tools" class="cv-ui cv-tools" role="toolbar" aria-label="Инструменты">
+                        <button data-tool="select" class="on" title="Выбор (V)">↖</button>
+                        <button data-tool="hand" title="Рука: двигать холст (H или пробел)">✋</button>
+                        <button data-tool="text" title="Текст (T)">T</button>
+                        <button data-tool="rect" title="Прямоугольник (R)">▭</button>
+                        <button data-tool="ellipse" title="Круг (O)">◯</button>
+                        <button data-tool="diamond" title="Ромб (D)">◇</button>
+                        <button data-tool="line" title="Линия (L)">╱</button>
+                        <button data-tool="arrow" title="Стрелка (A)">➜</button>
+                        <button id="canvas-img-btn" title="Добавить фото">🖼</button>
+                        <button data-tool="link" title="Связать карточки (K): нажмите две подряд">🔗</button>
+                        <input id="canvas-img" type="file" accept="image/*" hidden>
+                    </div>
+
+                    <div id="cv-ctx" class="cv-ui cv-ctx" hidden>
+                        <span id="cv-colors" class="cv-colors">
+                            <input id="cv-color" type="color" aria-label="Свой цвет" title="Свой цвет">
+                        </span>
+                        <button data-act="dup" title="Дублировать (Ctrl+D)">⧉</button>
+                        <button data-act="group" title="Сгруппировать (Ctrl+G)">▣</button>
+                        <button data-act="ungroup" title="Разгруппировать (Ctrl+Shift+G)">▢</button>
+                        <button data-act="front" title="На передний план (Ctrl+Shift+])">⤒</button>
+                        <button data-act="up" title="Выше (Ctrl+])">↑</button>
+                        <button data-act="down" title="Ниже (Ctrl+[)">↓</button>
+                        <button data-act="back" title="На задний план (Ctrl+Shift+[)">⤓</button>
+                        <button data-act="del" title="Удалить (Delete)">🗑</button>
+                    </div>
+
+                    <div id="link-bar" class="cv-ui cv-ctx" hidden>
+                        <span>Связь:</span>
+                        <input id="link-color" type="color" aria-label="Цвет связи">
+                        <button id="link-del" title="Удалить связь">🗑</button>
+                        <button id="link-done" title="Готово">✓</button>
+                    </div>
+
+                    <div class="cv-ui cv-nav">
+                        <button id="cv-undo" title="Отменить (Ctrl+Z)">↶</button>
+                        <button id="cv-redo" title="Повторить (Ctrl+Shift+Z)">↷</button>
+                        <button id="zoom-out" title="Уменьшить (−)">−</button>
+                        <button id="zoom-reset" title="Масштаб 100%">100%</button>
+                        <button id="zoom-in" title="Увеличить (+)">＋</button>
+                        <button id="zoom-fit" title="Показать всё (Shift+1)">⤢</button>
+                        <button id="cv-grid" title="Сетка">▦</button>
+                        <button id="cv-snap" title="Привязка к сетке">🧲</button>
+                        <button id="cv-mini" title="Мини-карта">🗺</button>
+                        <button id="cv-full" title="На весь экран">⛶</button>
+                    </div>
+
+                    <canvas id="minimap" class="cv-ui minimap" width="160" height="110" aria-label="Мини-карта холста"></canvas>
                 </div>
-                <div id="link-bar" class="row link-bar" hidden>
-                    <span>Выбрана связь:</span>
-                    <input id="link-color" type="color" aria-label="Цвет связи">
-                    <button id="link-del" class="delete-button">Удалить связь</button>
-                    <button id="link-done" class="secondary">Готово</button>
-                </div>
-                <p class="hint">Режим «Связать»: нажмите две карточки подряд. Нажмите на линию, чтобы сменить её цвет или удалить. Колесо мыши или кнопки меняют масштаб.</p>
-                <div id="canvas" class="canvas"><div id="plane" class="plane"></div></div>
+                <p class="hint cv-hint">Колесо мыши или щипок двумя пальцами меняет масштаб. Пустое место: рамка выделения (на телефоне: сдвиг холста). Двойное нажатие на текст или фигуру открывает редактирование. Клавиши: V, H, T, R, O, D, L, A, Delete, Ctrl+Z, Ctrl+C, Ctrl+V, Ctrl+G.</p>
             </section>
         </main>
     </div>
@@ -175,5 +210,6 @@
     <script src="config.js"></script>
     <script src="supabase.min.js"></script>
     <script src="script.js"></script>
+    <script src="canvas.js"></script>
 </body>
 </html>
