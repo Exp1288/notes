@@ -248,3 +248,7 @@ button.secondary { background: transparent; color: var(--text); border: 1px soli
 .diff { align-self: stretch; overflow-x: auto; padding: 8px; background: var(--card); border: 1px solid var(--border); border-radius: 8px; font-family: monospace; white-space: pre-wrap; }
 .diff .add { background: rgba(48, 164, 108, .25); }
 .diff .del { background: rgba(229, 72, 77, .25); }
+
+/* Узкая панель: кнопки переносятся на следующую строку */
+.side-head, .side-btns { flex-wrap: wrap; gap: 4px; }
+.sidebar { overflow-x: hidden; }

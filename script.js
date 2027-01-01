@@ -398,7 +398,7 @@ resizer.title = "Потяните, чтобы изменить ширину. Д�
 layoutEl.append(resizer);
 
 function setSideWidth(w) {
-    ui.sideW = Math.round(Math.max(200, Math.min(500, w)));
+    ui.sideW = Math.round(Math.max(0, Math.min(600, w)));
     layoutEl.style.setProperty("--side-w", ui.sideW + "px");
 }
 if (ui.sideW) setSideWidth(ui.sideW);
