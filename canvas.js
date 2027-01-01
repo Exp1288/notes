@@ -486,7 +486,7 @@
 
     function setTransform() {
         plane.style.transform = "translate(" + pan.x + "px," + pan.y + "px) scale(" + zoom + ")";
-        $("zoom-label").textContent = Math.round(zoom * 100) + "%";
+        $("zoom-reset").textContent = Math.round(zoom * 100) + "%";
         const step = GRID * zoom;
         canvasEl.style.backgroundSize = step + "px " + step + "px";
         canvasEl.style.backgroundPosition = (pan.x - step / 2) + "px " + (pan.y - step / 2) + "px";

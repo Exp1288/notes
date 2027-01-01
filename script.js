@@ -904,7 +904,23 @@ function flushRemote() {
     if (changed) { persist(); render(); }
 }
 
+// Сколько изменений ещё не отправлено в облако
+function unsynced() {
+    return allItems().filter(function (pair) { return pair[1].dirty; }).length;
+}
+
+let rejectedId = null; // аккаунт, вход в который отменили, чтобы не потерять данные
+
 function setUser(u) {
+    if (u && u.id === rejectedId) return;
+    if (u && db.owner && db.owner !== u.id && unsynced() &&
+        !confirm("На устройстве есть неотправленные изменения другого аккаунта (" + unsynced() +
+            "). Если продолжить, они будут удалены навсегда. Продолжить?")) {
+        rejectedId = u.id;
+        sb.auth.signOut({ scope: "local" });
+        authMsg.textContent = "Вход отменён. Войдите в прежний аккаунт, чтобы отправить изменения.";
+        u = null;
+    }
     user = u;
     $("auth-out").hidden = !!u;
     $("auth-in").hidden = !u;
@@ -927,6 +943,7 @@ async function authenticate(signUp) {
         authMsg.textContent = "Введите email и пароль не короче 8 символов.";
         return;
     }
+    rejectedId = null;
     authMsg.textContent = "Подождите…";
     const res = signUp
         ? await sb.auth.signUp({ email: email, password: password })
@@ -949,9 +966,15 @@ if (!sb) {
     $("auth-pass").addEventListener("keydown", function (e) { if (e.key === "Enter") authenticate(false); });
     $("sync-now").addEventListener("click", sync);
     $("logout").addEventListener("click", async function () {
+        // Перед выходом пробуем отправить всё в облако
+        while (syncing) await new Promise(function (done) { setTimeout(done, 100); });
+        await sync();
+        const left = unsynced();
+        if (left && !confirm("Не отправлено в облако изменений: " + left +
+            ". Выйти? Они останутся на этом устройстве.")) return;
         stopRealtime();
         await sb.auth.signOut();
-        if (confirm("Удалить заметки с этого устройства? В облаке они сохранятся.")) {
+        if (!unsynced() && confirm("Удалить заметки с этого устройства? В облаке они сохранятся.")) {
             db = ensure({ notes: [], folders: [], lastPull: null, owner: null });
             persist();
             render();
