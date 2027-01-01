@@ -398,10 +398,24 @@ resizer.title = "Потяните, чтобы изменить ширину. Д�
 layoutEl.append(resizer);
 
 function setSideWidth(w) {
-    ui.sideW = Math.round(Math.max(100, Math.min(500, w)));
+    // Утянули почти до края: прячем панель полностью
+    ui.sideHidden = w < 35;
+    layoutEl.classList.toggle("collapsed", ui.sideHidden);
+    if (ui.sideHidden) return;
+    ui.sideW = Math.round(Math.max(60, Math.min(500, w)));
     layoutEl.style.setProperty("--side-w", ui.sideW + "px");
+    layoutEl.classList.toggle("narrow", ui.sideW < 150);
 }
-if (ui.sideW) setSideWidth(ui.sideW);
+if (!matchMedia("(max-width:700px)").matches) {
+    const hidden = ui.sideHidden;
+    if (ui.sideW) setSideWidth(ui.sideW);
+    if (hidden) { ui.sideHidden = true; layoutEl.classList.add("collapsed"); }
+}
+$("side-open").addEventListener("click", function () {
+    ui.sideHidden = false;
+    if (ui.sideW < 150) setSideWidth(290);
+    saveUI();
+});
 
 resizer.addEventListener("pointerdown", function (e) {
     e.preventDefault(); // чтобы при перетаскивании не выделялся текст
@@ -417,6 +431,8 @@ resizer.addEventListener("lostpointercapture", function () {
 });
 resizer.addEventListener("dblclick", function () {
     delete ui.sideW;
+    ui.sideHidden = false;
+    layoutEl.classList.remove("collapsed", "narrow");
     layoutEl.style.removeProperty("--side-w");
     saveUI();
 });

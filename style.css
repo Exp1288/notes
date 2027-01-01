@@ -249,6 +249,23 @@ button.secondary { background: transparent; color: var(--text); border: 1px soli
 .diff .add { background: rgba(48, 164, 108, .25); }
 .diff .del { background: rgba(229, 72, 77, .25); }
 
-/* Узкая панель: кнопки переносятся на следующую строку */
-.side-head, .side-btns { flex-wrap: wrap; gap: 4px; }
+/* Кнопки вверху панели уменьшаются вместе с её шириной */
 .sidebar { overflow-x: hidden; }
+.side-head { gap: 4px; }
+.side-head strong, .side-btns .icon { font-size: clamp(11px, calc(var(--side-w, 290px) / 18), 1rem); }
+.side-btns { gap: 3px; }
+.side-btns .icon { padding: .4em .5em; white-space: nowrap; }
+
+/* Компьютер: панель тянется мышью от нуля, кнопка «−» не нужна */
+@media (min-width: 701px) {
+    #side-toggle { display: none; }
+    .sidebar { padding-left: 10px; padding-right: 10px; }
+    .layout.collapsed .side-resizer { display: block; left: 0; }
+    .layout.narrow .side-head strong,
+    .layout.narrow #notes-list,
+    .layout.narrow .sidebar .panel,
+    .layout.narrow .backup-controls { display: none; }
+}
+.layout.narrow .side-btns .icon { padding: 6px; }
+.layout.narrow .sidebar { padding-left: 6px; padding-right: 6px; }
+.layout.narrow .side-head, .layout.narrow .side-btns { flex-direction: column; align-items: center; }
