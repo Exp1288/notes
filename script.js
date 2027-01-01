@@ -41,6 +41,8 @@ function loadData() {
 function ensure(d) {
     d.canvases = Array.isArray(d.canvases) ? d.canvases : [];
     d.blocks = Array.isArray(d.blocks) ? d.blocks : [];
+    d.projects = Array.isArray(d.projects) ? d.projects : [];
+    d.commits = Array.isArray(d.commits) ? d.commits : [];
     return d;
 }
 
@@ -599,10 +601,11 @@ document.querySelectorAll(".tab").forEach(function (b) {
 function render() {
     renderSide();
     document.querySelectorAll(".tab").forEach(function (b) { b.classList.toggle("active", b.dataset.view === view); });
-    ["editor", "matrix", "canvas"].forEach(function (v) { $("view-" + v).hidden = v !== view; });
+    ["editor", "matrix", "canvas", "projects"].forEach(function (v) { $("view-" + v).hidden = v !== view; });
     if (view === "editor") renderEditor();
     else if (view === "matrix") renderMatrix();
-    else if (typeof renderCanvas === "function") renderCanvas();
+    else if (view === "canvas") { if (typeof renderCanvas === "function") renderCanvas(); }
+    else if (typeof renderProjects === "function") renderProjects();
 }
 
 /* ---------- Проверка данных (с сервера и из файла) ---------- */
@@ -619,6 +622,13 @@ function cleanData(kind, d) {
     const size = function (v) { return typeof v === "number" && isFinite(v) ? Math.min(2000, Math.max(20, Math.round(v))) : null; };
 
     if (kind === "folder" || kind === "canvas") return { name: String(d.name || "").slice(0, MAX_FOLDER) };
+    const percent = Math.max(0, Math.min(100, num(d.progress)));
+    if (kind === "project") return { name: String(d.name || "").slice(0, MAX_FOLDER), text: String(d.text || "").slice(0, 10000), progress: percent };
+    if (kind === "commit") {
+        return { projectId: idOk(d.projectId) ? d.projectId : "", message: String(d.message || "").slice(0, 200),
+            text: String(d.text || "").slice(0, 10000), progress: percent,
+            createdAt: typeof d.createdAt === "number" && d.createdAt > 0 && d.createdAt < 1e14 ? d.createdAt : 0 };
+    }
     if (kind === "note") {
         return Object.assign({ title: String(d.title || "").slice(0, MAX_TITLE), text: String(d.text || "").slice(0, MAX_TEXT),
             folderId: idOk(d.folderId) ? d.folderId : null }, extras(d));
@@ -647,7 +657,9 @@ function cleanData(kind, d) {
 
 $("export-notes").addEventListener("click", function () {
     const backup = {
-        version: 3,
+        version: 4,
+        projects: db.projects.filter(function (x) { return !x.deleted; }).map(function (x) { return Object.assign({ id: x.id }, cleanData("project", x)); }),
+        commits: db.commits.filter(function (x) { return !x.deleted; }).map(function (x) { return Object.assign({ id: x.id }, cleanData("commit", x)); }),
         folders: liveFolders().map(function (f) { return { id: f.id, name: f.name }; }),
         notes: db.notes.filter(function (n) { return !n.deleted; }).map(function (n) {
             return Object.assign({ id: n.id, title: n.title, text: n.text, folderId: folderOf(n) }, extras(n));
@@ -733,6 +745,13 @@ $("import-file").addEventListener("change", function () {
                 db.canvases = replaceAll(data.canvases, db.canvases);
                 db.blocks = replaceAll(data.blocks, db.blocks);
             }
+            const raw = JSON.parse(reader.result);
+            [["projects", "project"], ["commits", "commit"]].forEach(function (pair) {
+                if (!Array.isArray(raw[pair[0]])) return;
+                const list = raw[pair[0]].filter(function (x) { return x && idOk(x.id); })
+                    .map(function (x) { return Object.assign(cleanData(pair[1], x), { id: x.id }); });
+                db[pair[0]] = replaceAll(list, db[pair[0]]);
+            });
             save();
             render();
             alert("Данные успешно восстановлены.");
@@ -802,7 +821,9 @@ function allItems() {
         db.folders.map(function (x) { return ["folder", x]; }),
         db.notes.map(function (x) { return ["note", x]; }),
         db.canvases.map(function (x) { return ["canvas", x]; }),
-        db.blocks.map(function (x) { return ["block", x]; })
+        db.blocks.map(function (x) { return ["block", x]; }),
+        db.projects.map(function (x) { return ["project", x]; }),
+        db.commits.map(function (x) { return ["commit", x]; })
     );
 }
 
@@ -810,6 +831,8 @@ function toRow(kind, item) {
     const data = {
         folder: { name: item.name },
         canvas: { name: item.name },
+        project: cleanData("project", item),
+        commit: cleanData("commit", item),
         note: { title: item.title, text: item.text, folderId: item.folderId, rich: !!item.rich, quad: item.quad == null ? null : item.quad },
         block: {
             canvasId: item.canvasId, type: item.type, ref: item.ref, text: item.text, src: item.src,
@@ -825,7 +848,7 @@ function toRow(kind, item) {
 // Применяет строку с сервера. Возвращает true, если данные на устройстве изменились
 function applyRemote(row) {
     if (!row || !ID_RE.test(String(row.id))) return false;
-    const lists = { folder: db.folders, note: db.notes, canvas: db.canvases, block: db.blocks };
+    const lists = { folder: db.folders, note: db.notes, canvas: db.canvases, block: db.blocks, project: db.projects, commit: db.commits };
     const list = lists[row.kind];
     if (!list) return false;
     const local = list.find(function (x) { return x.id === row.id; });
@@ -858,8 +881,18 @@ async function pull() {
     return changed;
 }
 
+let projectsFailed = false;
+
 async function push() {
-    const dirty = allItems().filter(function (pair) { return pair[1].dirty; });
+    const all = allItems().filter(function (pair) { return pair[1].dirty; });
+    const isProject = function (p) { return p[0] === "project" || p[0] === "commit"; };
+    await send(all.filter(function (p) { return !isProject(p); }));
+    projectsFailed = false;
+    try { await send(all.filter(isProject)); }
+    catch (e) { console.error(e); projectsFailed = true; }
+}
+
+async function send(dirty) {
     // Отправляем небольшими пачками, чтобы запрос не был слишком тяжёлым
     for (let i = 0; i < dirty.length; i += 50) {
         const part = dirty.slice(i, i + 50);
@@ -884,7 +917,7 @@ async function sync() {
         persist();
         if (changed) render();
         setStatus("Синхронизировано " + new Date().toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" }) +
-            (rtLive ? " · онлайн" : ""));
+            (rtLive ? " · онлайн" : "") + (projectsFailed ? " · проекты НЕ отправлены" : ""));
     } catch (e) {
         console.error(e);
         setStatus("Ошибка синхронизации");

@@ -236,3 +236,15 @@ button.secondary { background: transparent; color: var(--text); border: 1px soli
 .side-resizer:hover, .side-resizer.drag { background: var(--accent); opacity: .5; }
 .layout.collapsed .side-resizer { display: none; }
 @media (max-width: 700px) { .side-resizer { display: none; } }
+
+/* ---------- Проекты ---------- */
+#view-projects:not([hidden]) { display: flex; flex-direction: column; gap: 12px; }
+.projects-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px; }
+.project-card { display: flex; flex-direction: column; gap: 8px; text-align: left; background: var(--card); color: var(--text); border: 1px solid var(--border); overflow-wrap: anywhere; }
+.progress-row { display: flex; align-items: center; gap: 8px; }
+.progress-row progress { flex: 1; min-width: 0; height: 14px; accent-color: var(--accent); }
+#view-projects input[type="range"] { padding: 0; }
+.commit { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: 4px 0 10px 14px; border-left: 3px solid var(--accent); }
+.diff { align-self: stretch; overflow-x: auto; padding: 8px; background: var(--card); border: 1px solid var(--border); border-radius: 8px; font-family: monospace; white-space: pre-wrap; }
+.diff .add { background: rgba(48, 164, 108, .25); }
+.diff .del { background: rgba(229, 72, 77, .25); }
