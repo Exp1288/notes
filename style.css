@@ -71,7 +71,7 @@ button.secondary { background: transparent; color: var(--text); border: 1px soli
 [hidden] { display: none !important; }
 
 /* ---------- Раскладка: боковая панель + рабочая область ---------- */
-.layout { display: grid; grid-template-columns: 290px 1fr; min-height: 100vh; min-height: 100dvh; }
+.layout { position: relative; display: grid; grid-template-columns: var(--side-w, 290px) 1fr; min-height: 100vh; min-height: 100dvh; }
 .layout.collapsed { grid-template-columns: 1fr; }
 .layout.collapsed .sidebar { display: none; }
 .layout:not(.collapsed) #side-open { display: none; }
@@ -230,3 +230,9 @@ button.secondary { background: transparent; color: var(--text); border: 1px soli
 #view-canvas.full .canvas { flex: 1; height: auto; min-height: 0; }
 #view-canvas.full .cv-hint { display: none; }
 #view-canvas.full .canvas-tools { margin-bottom: 0; }
+
+/* ---------- Изменение ширины панели мышью ---------- */
+.side-resizer { position: absolute; top: 0; bottom: 0; left: calc(var(--side-w, 290px) - 4px); width: 8px; z-index: 4; cursor: col-resize; touch-action: none; }
+.side-resizer:hover, .side-resizer.drag { background: var(--accent); opacity: .5; }
+.layout.collapsed .side-resizer { display: none; }
+@media (max-width: 700px) { .side-resizer { display: none; } }

@@ -390,6 +390,35 @@ $("today-note").addEventListener("click", function () {
     $(id).addEventListener("click", function () { layoutEl.classList.toggle("collapsed"); });
 });
 
+/* Ширину боковой панели можно менять, потянув за её правый край */
+const resizer = el("div", "side-resizer");
+resizer.title = "Потяните, чтобы изменить ширину. Двойной щелчок вернёт обычную";
+layoutEl.append(resizer);
+
+function setSideWidth(w) {
+    ui.sideW = Math.round(Math.max(200, Math.min(500, w)));
+    layoutEl.style.setProperty("--side-w", ui.sideW + "px");
+}
+if (ui.sideW) setSideWidth(ui.sideW);
+
+resizer.addEventListener("pointerdown", function (e) {
+    e.preventDefault(); // чтобы при перетаскивании не выделялся текст
+    resizer.setPointerCapture(e.pointerId);
+    resizer.classList.add("drag");
+});
+resizer.addEventListener("pointermove", function (e) {
+    if (resizer.classList.contains("drag")) setSideWidth(e.clientX - layoutEl.getBoundingClientRect().left);
+});
+resizer.addEventListener("lostpointercapture", function () {
+    resizer.classList.remove("drag");
+    saveUI();
+});
+resizer.addEventListener("dblclick", function () {
+    delete ui.sideW;
+    layoutEl.style.removeProperty("--side-w");
+    saveUI();
+});
+
 /* Квадрат Эйзенхауэра */
 
 function setQuad(n, value) {
