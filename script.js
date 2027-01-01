@@ -451,7 +451,7 @@ function dropZone(node, value) {
     node.addEventListener("drop", function (e) {
         e.preventDefault();
         const id = e.dataTransfer.getData("text/plain");
-        const n = db.notes.find(function (x) { return x.id === id && !x.deleted; });
+        const n = db.notes.concat(db.projects).find(function (x) { return x.id === id && !x.deleted; });
         if (n) setQuad(n, value);
     });
 }
@@ -462,10 +462,20 @@ function quadItem(n) {
     d.addEventListener("dragstart", function (e) { e.dataTransfer.setData("text/plain", n.id); });
 
     const text = el("div", "q-text");
-    const t = el("button", "link-btn", n.title || "Без названия");
-    t.addEventListener("click", function () { openNote(n.id); });
+    const isProject = "progress" in n;
+    const t = el("button", "link-btn", isProject ? "🚀 " + n.name : n.title || "Без названия");
+    t.addEventListener("click", function () { if (isProject) showProject(n.id); else openNote(n.id); });
     const f = liveFolders().find(function (x) { return x.id === folderOf(n); });
-    text.append(t, el("small", "badge", f ? "📁 " + f.name : "Без папки"));
+    if (isProject) {
+        const row = el("div", "progress-row");
+        const p = document.createElement("progress");
+        p.max = 100;
+        p.value = n.progress;
+        row.append(p, el("span", "badge", n.progress + "%"));
+        text.append(t, row);
+    } else {
+        text.append(t, el("small", "badge", f ? "📁 " + f.name : "Без папки"));
+    }
 
     const s = document.createElement("select");
     s.setAttribute("aria-label", "Квадрат");
@@ -498,12 +508,13 @@ function poolGroup(key, label, list) {
 
 function renderMatrix() {
     const live = db.notes.filter(function (n) { return !n.deleted; });
+    const projects = db.projects.filter(function (p) { return !p.deleted; });
     const grid = $("matrix-grid");
     grid.replaceChildren();
     QUADS.forEach(function (name, i) {
         const q = el("div", "quad q" + i);
         q.append(el("h3", "", name));
-        live.filter(function (n) { return n.quad === i; }).forEach(function (n) { q.append(quadItem(n)); });
+        live.concat(projects).filter(function (n) { return n.quad === i; }).forEach(function (n) { q.append(quadItem(n)); });
         dropZone(q, String(i));
         grid.append(q);
     });
@@ -518,8 +529,11 @@ function renderMatrix() {
     });
     const rest = poolGroup("none", "Без папки", free.filter(function (n) { return !folderOf(n); }));
     if (rest) pool.append(rest);
-    if (!free.length) pool.append(el("p", "empty-message", "Все заметки распределены"));
-    $("pool-count").textContent = "(" + free.length + ")";
+    const freeProjects = projects.filter(function (p) { return p.quad == null; });
+    const group = poolGroup("projects", "🚀 Проекты", freeProjects);
+    if (group) pool.prepend(group);
+    if (!free.length && !freeProjects.length) pool.append(el("p", "empty-message", "Всё распределено"));
+    $("pool-count").textContent = "(" + (free.length + freeProjects.length) + ")";
     $("pool-box").open = !ui.poolHidden;
 }
 
@@ -639,7 +653,7 @@ function cleanData(kind, d) {
 
     if (kind === "folder" || kind === "canvas") return { name: String(d.name || "").slice(0, MAX_FOLDER) };
     const percent = Math.max(0, Math.min(100, num(d.progress)));
-    if (kind === "project") return { name: String(d.name || "").slice(0, MAX_FOLDER), text: String(d.text || "").slice(0, 10000), progress: percent };
+    if (kind === "project") return { name: String(d.name || "").slice(0, MAX_FOLDER), text: String(d.text || "").slice(0, 10000), progress: percent, quad: extras(d).quad };
     if (kind === "commit") {
         return { projectId: idOk(d.projectId) ? d.projectId : "", message: String(d.message || "").slice(0, 200),
             text: String(d.text || "").slice(0, 10000), progress: percent,

@@ -141,6 +141,13 @@
         if (p) drawProject(p); else drawList();
     };
 
+    window.showProject = function (id) {
+        openProject = id;
+        openCommit = null;
+        view = "projects";
+        render();
+    };
+
     document.querySelector('[data-view="projects"]').addEventListener("click", function () {
         openProject = null;
         renderProjects();
