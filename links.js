@@ -159,22 +159,56 @@
     });
     document.addEventListener("scroll", function () { go.hidden = true; }, true);
 
-    // Список «Ссылка» в панели редактора вставляет [[Название]]
-    const pick = $("fmt-link");
-    function fill() {
-        pick.replaceChildren(new Option("🔗 Ссылка", ""));
-        KINDS.forEach(function (kind) {
-            const group = document.createElement("optgroup");
-            group.label = kind.title;
-            alive(kind.list()).forEach(function (x) { if (x[kind.name]) group.append(new Option(x[kind.name], x[kind.name])); });
-            if (group.childElementCount) pick.append(group);
+    // Меню «Ссылка»: сначала раздел, потом нужное; заметки разложены по папкам
+    $("fmt-link").hidden = true;
+    const opener = el("button", "", "🔗 Ссылка");
+    const menu = el("div", "link-menu");
+    menu.hidden = true;
+    $("fmt-link").after(opener);
+    opener.closest(".toolbar").after(menu);
+    // Нажатия по кнопке и меню не должны сбивать курсор в тексте
+    [opener, menu].forEach(function (x) { x.addEventListener("mousedown", function (e) { e.preventDefault(); }); });
+
+    function entry(label, action) {
+        const b = el("button", "secondary", label);
+        b.addEventListener("click", function (e) { e.stopPropagation(); action(); });
+        return b;
+    }
+    function item(name) {
+        return entry(name, function () {
+            menu.hidden = true;
+            fmt("insertText", "[[" + name + "]]");
         });
     }
-    pick.addEventListener("pointerdown", fill);
-    pick.addEventListener("focus", fill);
-    pick.addEventListener("change", function () {
-        if (pick.value) fmt("insertText", "[[" + pick.value + "]]");
-        pick.value = "";
+    function categories() {
+        menu.replaceChildren();
+        [["📁 Заметки", KINDS[0]], ["🚀 Проекты", KINDS[1]], ["🖼 Холсты", KINDS[3]], ["🎓 Навыки", KINDS[2]]].forEach(function (x) {
+            menu.append(entry(x[0] + " ›", function () { section(x[0], x[1]); }));
+        });
+    }
+    function section(title, kind) {
+        const items = alive(kind.list()).filter(function (x) { return x[kind.name]; });
+        menu.replaceChildren(entry("‹ Назад", categories), el("strong", "", title));
+        if (!items.length) menu.append(el("p", "hint", "Здесь пока пусто."));
+        if (kind !== KINDS[0]) {
+            items.forEach(function (x) { menu.append(item(x.name)); });
+            return;
+        }
+        const used = {};
+        alive(db.folders).concat([{ id: null, name: "Без папки" }]).forEach(function (f) {
+            const inside = items.filter(function (n) { return !used[n.id] && (f.id === null || n.folderId === f.id); });
+            if (!inside.length) return;
+            const group = document.createElement("details");
+            group.append(el("summary", "", "📁 " + f.name + " (" + inside.length + ")"));
+            inside.forEach(function (n) { used[n.id] = true; group.append(item(n.title)); });
+            menu.append(group);
+        });
+    }
+    opener.addEventListener("click", function () {
+        menu.hidden = !menu.hidden;
+        categories();
     });
-    fill();
+    document.addEventListener("click", function (e) {
+        if (e.target !== opener && !menu.contains(e.target)) menu.hidden = true;
+    });
 })();
