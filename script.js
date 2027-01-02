@@ -1138,3 +1138,24 @@ if ("serviceWorker" in navigator) {
         });
     });
 }
+
+/* Резервная копия: дата последней и напоминание */
+function showBackup() {
+    const days = ui.backupDays === undefined ? 7 : ui.backupDays;
+    $("set-backup").value = String(days);
+    $("backup-info").textContent = "Последняя копия на этом устройстве: " +
+        (ui.lastBackup ? new Date(ui.lastBackup).toLocaleString("ru-RU") : "ещё не делали");
+    $("backup-remind").hidden = !days || Date.now() - (ui.lastBackup || 0) < days * 86400000;
+}
+$("set-backup").addEventListener("change", function () {
+    ui.backupDays = Number($("set-backup").value);
+    saveUI();
+    showBackup();
+});
+$("export-notes").addEventListener("click", function () {
+    ui.lastBackup = Date.now();
+    saveUI();
+    showBackup();
+});
+$("backup-remind").addEventListener("click", function () { $("export-notes").click(); });
+showBackup();

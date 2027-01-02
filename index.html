@@ -73,13 +73,23 @@
                         </div>
                     </div>
                     <p id="auth-msg" class="hint"></p>
+                    <h2>Резервная копия</h2>
+                    <div class="backup-controls">
+                        <button id="export-notes" class="secondary">Скачать копию</button>
+                        <button id="import-notes" class="secondary">Восстановить</button>
+                        <input id="import-file" type="file" accept=".json,application/json" hidden>
+                    </div>
+                    <p id="backup-info" class="hint"></p>
+                    <label>Напоминать
+                        <select id="set-backup">
+                            <option value="0">Никогда</option>
+                            <option value="1">Каждый день</option>
+                            <option value="7">Раз в неделю</option>
+                            <option value="30">Раз в месяц</option>
+                        </select>
+                    </label>
                 </div>
             </details>
-            <div class="backup-controls">
-                <button id="export-notes" class="secondary">Экспорт</button>
-                <button id="import-notes" class="secondary">Импорт</button>
-                <input id="import-file" type="file" accept=".json,application/json" hidden>
-            </div>
         </aside>
 
         <main class="main">
@@ -87,6 +97,7 @@
                 <button id="side-open" class="icon" title="Показать заметки">☰</button>
                 <h1>Мои заметки</h1>
                 <span id="sync-status" class="hint" role="status"></span>
+                <button id="backup-remind" class="secondary" hidden>💾 Пора сделать копию</button>
             </header>
 
             <nav class="tabs">
