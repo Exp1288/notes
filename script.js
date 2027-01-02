@@ -257,7 +257,7 @@ let editTimer = null;
 function edit() {
     const n = cur();
     if (!n) return;
-    const html = sanitize(editorEl.innerHTML);
+    const html = sanitize(typeof linksRaw === "function" ? linksRaw(editorEl) : editorEl.innerHTML);
     if (html.length > MAX_TEXT) { setStatus("Заметка слишком длинная и не сохранена"); return; }
     n.title = titleInput.value.slice(0, MAX_TITLE);
     n.text = html;
@@ -648,13 +648,12 @@ document.querySelectorAll(".tab").forEach(function (b) {
 function render() {
     renderSide();
     document.querySelectorAll(".tab").forEach(function (b) { b.classList.toggle("active", b.dataset.view === view); });
-    ["editor", "matrix", "canvas", "projects", "skills", "graph"].forEach(function (v) { $("view-" + v).hidden = v !== view; });
+    ["editor", "matrix", "canvas", "projects", "skills"].forEach(function (v) { $("view-" + v).hidden = v !== view; });
     if (view === "editor") renderEditor();
     else if (view === "matrix") renderMatrix();
     else if (view === "canvas") { if (typeof renderCanvas === "function") renderCanvas(); }
     else if (view === "projects") { if (typeof renderProjects === "function") renderProjects(); }
-    else if (view === "skills") { if (typeof renderSkills === "function") renderSkills(); }
-    else if (typeof renderGraph === "function") renderGraph();
+    else if (typeof renderSkills === "function") renderSkills();
 }
 
 /* ---------- Проверка данных (с сервера и из файла) ---------- */

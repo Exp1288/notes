@@ -343,13 +343,6 @@ button.secondary { background: transparent; color: var(--text); border: 1px soli
 .canvas.lines { background-image: linear-gradient(color-mix(in srgb, var(--muted) 30%, transparent) 1px, transparent 1px), linear-gradient(90deg, color-mix(in srgb, var(--muted) 30%, transparent) 1px, transparent 1px); }
 .canvas.no-grid { background-image: none; }
 
-/* ---------- Граф и ссылки ---------- */
-.graph-svg { width: 100%; height: calc(100dvh - 190px); min-height: 380px; background: var(--card); border: 1px solid var(--border); border-radius: 12px; touch-action: none; user-select: none; cursor: grab; }
-.graph-svg text { fill: var(--text); font-size: 13px; }
-.graph-svg line { stroke: var(--muted); stroke-width: 1.5; opacity: .6; }
-.graph-box { cursor: move; }
-.graph-box rect { fill: color-mix(in srgb, var(--accent) 7%, transparent); stroke: var(--accent); stroke-width: 1.5; }
-.graph-node { cursor: pointer; }
-.graph-node circle { fill: var(--muted); }
-.graph-node:hover circle { fill: var(--accent); }
+/* ---------- Ссылки ---------- */
+.wl { color: light-dark(#1a56db, #7cb0ff); text-decoration: underline; cursor: pointer; }
 .link-go { position: fixed; z-index: 50; max-width: 230px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; box-shadow: 0 4px 14px rgba(0, 0, 0, .3); }
