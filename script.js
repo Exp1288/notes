@@ -655,7 +655,11 @@ function cleanData(kind, d) {
 
     if (kind === "folder" || kind === "canvas") return { name: String(d.name || "").slice(0, MAX_FOLDER) };
     const percent = Math.max(0, Math.min(100, num(d.progress)));
-    if (kind === "project") return { name: String(d.name || "").slice(0, MAX_FOLDER), text: String(d.text || "").slice(0, 10000), progress: percent, quad: extras(d).quad };
+    const rows = function (v, max) {
+        return (Array.isArray(v) ? v : []).slice(0, 30).map(function (x) { return String(x || "").slice(0, max); });
+    };
+    if (kind === "project") return { name: String(d.name || "").slice(0, MAX_FOLDER), text: String(d.text || "").slice(0, 10000), progress: percent, quad: extras(d).quad,
+        features: rows(d.features, 150), ideas: rows(d.ideas, 150), links: rows(d.links, 300) };
     if (kind === "commit") {
         return { projectId: idOk(d.projectId) ? d.projectId : "", message: String(d.message || "").slice(0, 200),
             text: String(d.text || "").slice(0, 10000), progress: percent,

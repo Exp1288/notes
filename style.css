@@ -320,3 +320,21 @@ button.secondary { background: transparent; color: var(--text); border: 1px soli
 [data-skin="neon"] body { font-family: "Courier New", monospace; }
 [data-skin="neon"] :is(.tab.active, .tile, .quad, .project-card, .skill-card) { box-shadow: 0 0 10px rgba(45, 255, 196, .3); }
 [data-skin="neon"] :is(button, input, select, .quad, .tile, .skill-card) { border-radius: 2px; }
+
+/* Списки в проектах */
+.plist { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
+.plist h2 { margin: 6px 0 0; }
+.plist-row { display: flex; gap: 6px; align-self: stretch; }
+.plist-row input { flex: 1; min-width: 0; padding: 8px 10px; }
+.plist button { padding: 8px 12px; }
+
+/* Компактная матрица: четыре квадрата помещаются на один экран */
+#view-matrix > .hint { margin: 0 0 8px; }
+.matrix { gap: 8px; }
+.quad { height: calc((100dvh - 290px) / 2); min-height: 150px; overflow-y: auto; padding: 8px 10px; }
+.quad h3 { font-size: .9rem; }
+.quad .q-item { margin-top: 5px; padding: 3px 6px; }
+.quad .q-item select { padding: 3px; font-size: .8rem; max-width: 7rem; }
+.quad .link-btn { padding: 2px; font-size: .9rem; }
+.quad .progress-row progress { height: 8px; }
+.pool-box { margin-top: 10px; }

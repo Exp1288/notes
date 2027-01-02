@@ -46,6 +46,43 @@
         return box;
     }
 
+    // Список из отдельных строк: функции, идеи, ссылки
+    function listBlock(p, key, title, placeholder, max) {
+        const box = el("div", "plist");
+        const add = button("＋ Добавить строку", function () { append("").focus(); store(); }, "secondary");
+        function store() {
+            const inputs = Array.from(box.querySelectorAll("input"));
+            p[key] = inputs.map(function (x) { return x.value; });
+            add.disabled = inputs.length >= 30;
+            touch(p); save();
+        }
+        function append(value) {
+            const row = el("div", "plist-row");
+            const input = document.createElement("input");
+            input.type = "text";
+            input.maxLength = max;
+            input.value = value;
+            input.placeholder = placeholder;
+            input.addEventListener("input", store);
+            input.addEventListener("keydown", function (e) {
+                if (e.key === "Enter" && !add.disabled) add.click();
+            });
+            row.append(input);
+            if (key === "links") {
+                row.append(button("↗", function () {
+                    if (/^https?:\/\//i.test(input.value.trim())) window.open(input.value.trim(), "_blank", "noopener,noreferrer");
+                    else alert("Ссылка должна начинаться с http:// или https://");
+                }, "secondary"));
+            }
+            row.append(button("✕", function () { row.remove(); store(); }, "secondary"));
+            box.insertBefore(row, add);
+            return input;
+        }
+        box.append(el("h2", "", title), add);
+        (p[key] || []).forEach(append);
+        return box;
+    }
+
     function drawList() {
         root.append(button("＋ Новый проект", function () {
             const name = ask("Название проекта").slice(0, MAX_FOLDER);
@@ -104,6 +141,9 @@
         });
 
         root.append(head, el("h2", "", "📁 " + p.name), shown, range, text,
+            listBlock(p, "features", "Функции", "Функция проекта", 150),
+            listBlock(p, "ideas", "Будущие идеи", "Идея на потом", 150),
+            listBlock(p, "links", "Ссылки", "https://…", 300),
             button("Сохранить версию", function () {
                 const message = ask("Что изменилось?").slice(0, 200);
                 if (!message) return;
@@ -135,7 +175,7 @@
     window.renderProjects = function () {
         // Пока пользователь печатает, синхронизация не должна перерисовывать поле
         const a = document.activeElement;
-        if (a && root.contains(a) && a.tagName === "TEXTAREA") return;
+        if (a && root.contains(a) && (a.tagName === "TEXTAREA" || a.type === "text")) return;
         root.replaceChildren();
         const p = alive(db.projects).find(function (x) { return x.id === openProject; });
         if (p) drawProject(p); else drawList();
