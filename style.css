@@ -269,3 +269,10 @@ button.secondary { background: transparent; color: var(--text); border: 1px soli
 .layout.narrow .side-btns .icon { padding: 6px; }
 .layout.narrow .sidebar { padding-left: 6px; padding-right: 6px; }
 .layout.narrow .side-head, .layout.narrow .side-btns { flex-direction: column; align-items: center; }
+
+/* ---------- Навыки ---------- */
+#view-skills:not([hidden]) { display: flex; flex-direction: column; gap: 12px; }
+#view-skills .tabs { margin: 0; }
+.skill-card { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; padding: 12px; background: var(--card); border: 1px solid var(--border); border-radius: 12px; }
+.skill-text { white-space: pre-wrap; overflow-wrap: anywhere; }
+.feedback { align-self: stretch; padding: 10px; background: var(--bg); border-radius: 8px; }

@@ -43,6 +43,7 @@ function ensure(d) {
     d.blocks = Array.isArray(d.blocks) ? d.blocks : [];
     d.projects = Array.isArray(d.projects) ? d.projects : [];
     d.commits = Array.isArray(d.commits) ? d.commits : [];
+    d.skills = Array.isArray(d.skills) ? d.skills : [];
     return d;
 }
 
@@ -631,11 +632,12 @@ document.querySelectorAll(".tab").forEach(function (b) {
 function render() {
     renderSide();
     document.querySelectorAll(".tab").forEach(function (b) { b.classList.toggle("active", b.dataset.view === view); });
-    ["editor", "matrix", "canvas", "projects"].forEach(function (v) { $("view-" + v).hidden = v !== view; });
+    ["editor", "matrix", "canvas", "projects", "skills"].forEach(function (v) { $("view-" + v).hidden = v !== view; });
     if (view === "editor") renderEditor();
     else if (view === "matrix") renderMatrix();
     else if (view === "canvas") { if (typeof renderCanvas === "function") renderCanvas(); }
-    else if (typeof renderProjects === "function") renderProjects();
+    else if (view === "projects") { if (typeof renderProjects === "function") renderProjects(); }
+    else if (typeof renderSkills === "function") renderSkills();
 }
 
 /* ---------- Проверка данных (с сервера и из файла) ---------- */
@@ -658,6 +660,15 @@ function cleanData(kind, d) {
         return { projectId: idOk(d.projectId) ? d.projectId : "", message: String(d.message || "").slice(0, 200),
             text: String(d.text || "").slice(0, 10000), progress: percent,
             createdAt: typeof d.createdAt === "number" && d.createdAt > 0 && d.createdAt < 1e14 ? d.createdAt : 0 };
+    }
+    if (kind === "skill") {
+        const str = function (v, n) { return String(v || "").slice(0, n); };
+        const list = function (v, n) { return (Array.isArray(v) ? v : []).slice(0, n).filter(Boolean); };
+        return { name: str(d.name, 100), sections: list(d.sections, 5).map(function (x) {
+            return { title: str(x.title, 60), cards: list(x.cards, 6).map(function (c) {
+                return { title: str(c.title, 100), text: str(c.text, 700), task: c.task === true };
+            }) };
+        }) };
     }
     if (kind === "note") {
         return Object.assign({ title: String(d.title || "").slice(0, MAX_TITLE), text: String(d.text || "").slice(0, MAX_TEXT),
@@ -687,7 +698,8 @@ function cleanData(kind, d) {
 
 $("export-notes").addEventListener("click", function () {
     const backup = {
-        version: 4,
+        version: 5,
+        skills: db.skills.filter(function (x) { return !x.deleted; }).map(function (x) { return Object.assign({ id: x.id }, cleanData("skill", x)); }),
         projects: db.projects.filter(function (x) { return !x.deleted; }).map(function (x) { return Object.assign({ id: x.id }, cleanData("project", x)); }),
         commits: db.commits.filter(function (x) { return !x.deleted; }).map(function (x) { return Object.assign({ id: x.id }, cleanData("commit", x)); }),
         folders: liveFolders().map(function (f) { return { id: f.id, name: f.name }; }),
@@ -776,7 +788,7 @@ $("import-file").addEventListener("change", function () {
                 db.blocks = replaceAll(data.blocks, db.blocks);
             }
             const raw = JSON.parse(reader.result);
-            [["projects", "project"], ["commits", "commit"]].forEach(function (pair) {
+            [["projects", "project"], ["commits", "commit"], ["skills", "skill"]].forEach(function (pair) {
                 if (!Array.isArray(raw[pair[0]])) return;
                 const list = raw[pair[0]].filter(function (x) { return x && idOk(x.id); })
                     .map(function (x) { return Object.assign(cleanData(pair[1], x), { id: x.id }); });
@@ -853,7 +865,8 @@ function allItems() {
         db.canvases.map(function (x) { return ["canvas", x]; }),
         db.blocks.map(function (x) { return ["block", x]; }),
         db.projects.map(function (x) { return ["project", x]; }),
-        db.commits.map(function (x) { return ["commit", x]; })
+        db.commits.map(function (x) { return ["commit", x]; }),
+        db.skills.map(function (x) { return ["skill", x]; })
     );
 }
 
@@ -863,6 +876,7 @@ function toRow(kind, item) {
         canvas: { name: item.name },
         project: cleanData("project", item),
         commit: cleanData("commit", item),
+        skill: cleanData("skill", item),
         note: { title: item.title, text: item.text, folderId: item.folderId, rich: !!item.rich, quad: item.quad == null ? null : item.quad },
         block: {
             canvasId: item.canvasId, type: item.type, ref: item.ref, text: item.text, src: item.src,
@@ -878,7 +892,7 @@ function toRow(kind, item) {
 // Применяет строку с сервера. Возвращает true, если данные на устройстве изменились
 function applyRemote(row) {
     if (!row || !ID_RE.test(String(row.id))) return false;
-    const lists = { folder: db.folders, note: db.notes, canvas: db.canvases, block: db.blocks, project: db.projects, commit: db.commits };
+    const lists = { folder: db.folders, note: db.notes, canvas: db.canvases, block: db.blocks, project: db.projects, commit: db.commits, skill: db.skills };
     const list = lists[row.kind];
     if (!list) return false;
     const local = list.find(function (x) { return x.id === row.id; });
@@ -915,7 +929,7 @@ let projectsFailed = false;
 
 async function push() {
     const all = allItems().filter(function (pair) { return pair[1].dirty; });
-    const isProject = function (p) { return p[0] === "project" || p[0] === "commit"; };
+    const isProject = function (p) { return p[0] === "project" || p[0] === "commit" || p[0] === "skill"; };
     await send(all.filter(function (p) { return !isProject(p); }));
     projectsFailed = false;
     try { await send(all.filter(isProject)); }
@@ -947,7 +961,7 @@ async function sync() {
         persist();
         if (changed) render();
         setStatus("Синхронизировано " + new Date().toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" }) +
-            (rtLive ? " · онлайн" : "") + (projectsFailed ? " · проекты НЕ отправлены" : ""));
+            (rtLive ? " · онлайн" : "") + (projectsFailed ? " · проекты и навыки НЕ отправлены" : ""));
     } catch (e) {
         console.error(e);
         setStatus("Ошибка синхронизации");
