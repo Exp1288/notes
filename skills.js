@@ -2,7 +2,7 @@
 (function () {
     "use strict";
     const root = $("view-skills");
-    let openId = null, tab = 0, busy = false, message = "";
+    let openId = null, tab = -1, shownTab = -1, busy = false, message = "";
     const answers = {}, feedback = {};
 
     function button(label, fn, cls) {
@@ -42,7 +42,7 @@
     function generate(s) {
         run(async function () {
             s.sections = parse(await ask({ action: "plan", skill: s.name }));
-            tab = 0;
+            tab = -1;
             touch(s); save();
         });
     }
@@ -53,12 +53,12 @@
             if (!name) return;
             const s = { id: crypto.randomUUID(), name: name, sections: [], updatedAt: Date.now(), deleted: false, dirty: true };
             db.skills.push(s); save();
-            openId = s.id; tab = 0;
+            openId = s.id; tab = -1;
             generate(s);
         }));
         const grid = el("div", "projects-grid");
         db.skills.filter(function (s) { return !s.deleted; }).forEach(function (s) {
-            grid.append(button("🎓 " + s.name, function () { openId = s.id; tab = 0; message = ""; draw(); }, "project-card"));
+            grid.append(button("🎓 " + s.name, function () { openId = s.id; tab = -1; message = ""; draw(); }, "project-card"));
         });
         root.append(grid);
     }
@@ -75,16 +75,21 @@
             }, "delete-button"));
         root.append(head, el("h2", "", "🎓 " + s.name));
 
-        const tabs = el("div", "tabs");
+        const tiles = el("div", "tiles");
         s.sections.forEach(function (sec, i) {
-            tabs.append(button(sec.title, function () { tab = i; draw(); }, i === tab ? "tab active" : "tab"));
+            const tile = button("", function () { tab = tab === i ? -1 : i; draw(); }, i === tab ? "tile on" : "tile");
+            tile.setAttribute("aria-expanded", String(i === tab));
+            tile.append(el("strong", "", sec.title), el("small", "", "Карточек: " + sec.cards.length));
+            tiles.append(tile);
         });
-        root.append(tabs);
+        root.append(tiles);
 
         const sec = s.sections[tab];
-        if (!sec) return;
-        sec.cards.forEach(function (c) {
-            const card = el("div", "skill-card");
+        if (!sec) { shownTab = -1; return; }
+        const fresh = shownTab !== tab; // анимация только при открытии таблички
+        shownTab = tab;
+        sec.cards.forEach(function (c, n) {
+            const card = el("div", fresh ? "skill-card appear d" + n : "skill-card");
             card.append(el("strong", "", c.title), el("div", "skill-text", c.text));
             if (c.task) {
                 const key = s.id + c.title;

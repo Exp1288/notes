@@ -276,3 +276,15 @@ button.secondary { background: transparent; color: var(--text); border: 1px soli
 .skill-card { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; padding: 12px; background: var(--card); border: 1px solid var(--border); border-radius: 12px; }
 .skill-text { white-space: pre-wrap; overflow-wrap: anywhere; }
 .feedback { align-self: stretch; padding: 10px; background: var(--bg); border-radius: 8px; }
+
+/* Темы навыка в виде табличек */
+.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 10px; }
+.tile { display: flex; flex-direction: column; justify-content: center; gap: 6px; min-height: 96px; background: var(--card); color: var(--text); border: 1px solid var(--border); border-top: 4px solid var(--accent); overflow-wrap: anywhere; }
+.tile small { color: var(--muted); }
+.tile.on { background: var(--accent); color: #fff; }
+.tile.on small { color: #fff; }
+.skill-card.appear { animation: appear .3s ease both; }
+.d1 { animation-delay: .06s !important; } .d2 { animation-delay: .12s !important; } .d3 { animation-delay: .18s !important; }
+.d4 { animation-delay: .24s !important; } .d5 { animation-delay: .3s !important; }
+@keyframes appear { from { opacity: 0; transform: translateY(8px); } }
+@media (prefers-reduced-motion: reduce) { .skill-card.appear { animation: none; } }
