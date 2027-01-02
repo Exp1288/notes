@@ -362,17 +362,33 @@ $("img-del").addEventListener("click", function () {
 });
 $("note-img-btn").addEventListener("mousedown", function (e) { e.preventDefault(); });
 $("note-img-btn").addEventListener("click", function () { $("note-img").click(); });
-$("note-img").addEventListener("change", function () {
-    const n = cur(), file = $("note-img").files[0];
-    $("note-img").value = "";
-    if (!n || !file || !file.type.startsWith("image/") || file.size > 15 * 1024 * 1024) return;
-    readImage(file, function (src) {
+// Выбранные фото: только картинки до 15 МБ, уменьшаем по очереди и сохраняем порядок
+async function readImages(input) {
+    const files = Array.from(input.files).filter(function (f) { return f.type.startsWith("image/") && f.size <= 15 * 1024 * 1024; });
+    input.value = "";
+    const result = [];
+    for (const file of files) {
+        const src = await new Promise(function (ok) {
+            readImage(file, ok);
+            setTimeout(ok, 15000); // повреждённый файл не должен останавливать остальные
+        });
+        if (src) result.push(src);
+    }
+    return result;
+}
+
+$("note-img").addEventListener("change", async function () {
+    const n = cur();
+    const sources = await readImages($("note-img"));
+    if (!n || cur() !== n || !sources.length) return;
+    const html = sources.map(function (src) {
         const pic = { id: crypto.randomUUID(), canvasId: "", type: "pic", ref: n.id, text: "", src: src, x: 0, y: 0,
             w: null, h: null, links: [], updatedAt: Date.now(), deleted: false, dirty: true };
         db.blocks.push(pic);
-        fmt("insertHTML", '<img data-pic="' + pic.id + '" src="' + src + '" width="300">');
-        save();
-    });
+        return '<img data-pic="' + pic.id + '" src="' + src + '" width="300">';
+    }).join(" ");
+    fmt("insertHTML", html);
+    save();
 });
 
 $("new-note").addEventListener("click", function () { newNote(""); });

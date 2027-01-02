@@ -773,19 +773,19 @@
     });
 
     $("canvas-img-btn").addEventListener("click", function () { $("canvas-img").click(); });
-    $("canvas-img").addEventListener("change", function () {
-        const file = $("canvas-img").files[0];
-        $("canvas-img").value = "";
-        if (!file || !file.type.startsWith("image/") || file.size >= 15 * 1024 * 1024) return;
-        readImage(file, function (src) {
-            const c = viewCenter(), tx = begin();
-            const b = newBlock("image", { src: src, w: 240, x: sn(c.x - 120), y: sn(c.y - 80) });
+    $("canvas-img").addEventListener("change", async function () {
+        const sources = await readImages($("canvas-img"));
+        if (!sources.length) return;
+        const c = viewCenter(), tx = begin(), ids = [];
+        sources.forEach(function (src, i) { // раскладываем рядами по три
+            const b = newBlock("image", { src: src, w: 240, x: sn(c.x - 120 + (i % 3) * 260), y: sn(c.y - 80 + Math.floor(i / 3) * 260) });
             made(tx, b);
-            done(tx);
-            sel = new Set([b.id]);
-            save();
-            renderCanvas();
+            ids.push(b.id);
         });
+        done(tx);
+        sel = new Set(ids);
+        save();
+        renderCanvas();
     });
 
     $("link-color").addEventListener("change", function () {
