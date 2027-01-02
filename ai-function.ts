@@ -21,25 +21,6 @@ Deno.serve(async (req) => {
   const body = await req.json();
   const skill = String(body.skill ?? "").slice(0, 100);
   let prompt = "";
-  const query = String(body.query ?? "").slice(0, 150);
-  if (body.action === "video") {
-    const key = Deno.env.get("YOUTUBE_API_KEY");
-    if (!key) return reply({ error: "Не добавлен секрет YOUTUBE_API_KEY" }, 500);
-    const r = await fetch("https://www.googleapis.com/youtube/v3/search?" + new URLSearchParams(
-      { part: "snippet", type: "video", maxResults: "2", safeSearch: "strict", videoEmbeddable: "true", q: query, key }));
-    const d = await r.json();
-    if (!r.ok) return reply({ error: d.error?.message ?? "Ошибка YouTube" }, 502);
-    return reply({ items: d.items.map((x: any) => ({ id: x.id.videoId, title: x.snippet.title })) });
-  }
-  if (body.action === "images") {
-    const r = await fetch("https://commons.wikimedia.org/w/api.php?" + new URLSearchParams(
-      { action: "query", format: "json", generator: "search", gsrsearch: "filetype:bitmap " + query,
-        gsrnamespace: "6", gsrlimit: "4", prop: "imageinfo", iiprop: "url", iiurlwidth: "400" }),
-      { headers: { "User-Agent": "MyNotesApp/1.0 (personal project)" } });
-    const d = await r.json();
-    return reply({ items: Object.values(d.query?.pages ?? {}).map((p: any) =>
-      ({ src: p.imageinfo[0].thumburl, page: p.imageinfo[0].descriptionurl })) });
-  }
   if (body.action === "plan") {
     prompt = `Составь учебную программу по навыку «${skill}». Сделай 3–5 разделов, подходящих именно этому навыку ` +
       `(например задания по уровням, советы, инструменты или материалы, источники), по 3–5 карточек. ${FORMAT}`;
