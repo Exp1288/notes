@@ -4,8 +4,25 @@
     const LINK = /\[\[([^\[\]\n]{1,200})\]\]/g;
     const alive = function (list) { return list.filter(function (x) { return !x.deleted; }); };
     const norm = function (s) { return String(s || "").trim().toLowerCase(); };
-    const findNote = function (name) { return alive(db.notes).find(function (n) { return norm(n.title) === norm(name); }); };
-    const findProject = function (name) { return alive(db.projects).find(function (p) { return norm(p.name) === norm(name); }); };
+
+    // Всё, на что можно сослаться. Порядок решает, что откроется при одинаковых названиях
+    const KINDS = [
+        { title: "Заметки", list: function () { return db.notes; }, name: "title",
+            open: function (id) { openNote(id); } },
+        { title: "Проекты", list: function () { return db.projects; }, name: "name",
+            open: function (id) { showProject(id); } },
+        { title: "Навыки", list: function () { return db.skills; }, name: "name",
+            open: function (id) { skillNav.set(id); view = "skills"; render(); } },
+        { title: "Холсты", list: function () { return db.canvases; }, name: "name",
+            open: function (id) { canvasId = id; view = "canvas"; render(); } }
+    ];
+    function resolve(name) {
+        for (const kind of KINDS) {
+            const item = alive(kind.list()).find(function (x) { return norm(x[kind.name]) === norm(name); });
+            if (item) return function () { kind.open(item.id); };
+        }
+        return null;
+    }
 
     // Обычные адреса: https://… и www.… (точка или скобка в конце в адрес не входит)
     const URLS = /(?:https?:\/\/|www\.)[^\s<>"\[\]]*[^\s<>"\[\].,;:!?)»]/gi;
@@ -82,7 +99,7 @@
         target = name;
         web = !!isUrl;
         go.textContent = web ? "Открыть " + name.replace(/^https?:\/\//i, "") + " ↗"
-            : findNote(name) || findProject(name) ? "Перейти: " + name + " →" : "Создать заметку «" + name + "»";
+            : resolve(name) ? "Перейти: " + name + " →" : "Создать заметку «" + name + "»";
         go.style.left = Math.max(8, Math.min(x, innerWidth - 240)) + "px";
         go.style.top = Math.min(y, innerHeight - 56) + "px";
         go.hidden = false;
@@ -132,9 +149,8 @@
     go.addEventListener("click", function () {
         go.hidden = true;
         if (web) { window.open(href(target), "_blank", "noopener,noreferrer"); return; }
-        const note = findNote(target), project = findProject(target);
-        if (note) openNote(note.id);
-        else if (project) showProject(project.id);
+        const openTarget = resolve(target);
+        if (openTarget) openTarget();
         else {
             $("new-note").click();
             $("note-title").value = target;
@@ -147,7 +163,12 @@
     const pick = $("fmt-link");
     function fill() {
         pick.replaceChildren(new Option("🔗 Ссылка", ""));
-        alive(db.notes).forEach(function (n) { if (n.title) pick.add(new Option(n.title, n.title)); });
+        KINDS.forEach(function (kind) {
+            const group = document.createElement("optgroup");
+            group.label = kind.title;
+            alive(kind.list()).forEach(function (x) { if (x[kind.name]) group.append(new Option(x[kind.name], x[kind.name])); });
+            if (group.childElementCount) pick.append(group);
+        });
     }
     pick.addEventListener("pointerdown", fill);
     pick.addEventListener("focus", fill);
