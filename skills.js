@@ -39,6 +39,50 @@
         return row;
     }
 
+    // Видео и картинки прямо в карточке. Найденное помним, пока страница открыта
+    const media = {};
+    function mediaBlock(key, topic) {
+        const box = el("div", "media");
+        const row = el("div", "row");
+        const found = media[key] || (media[key] = {});
+        [["video", "▶ Показать видео"], ["images", "🖼 Показать картинки"]].forEach(function (x) {
+            row.append(button(x[1], function () {
+                run(async function () {
+                    if (!sb || !user) throw new Error("Сначала войдите в аккаунт.");
+                    const res = await sb.functions.invoke("ai", { body: { action: x[0], query: topic } });
+                    if (res.error || !res.data.items) throw new Error("Не удалось найти. Проверьте, обновлена ли функция и добавлен ли ключ YouTube.");
+                    if (!res.data.items.length) throw new Error("Ничего не нашлось, попробуйте кнопки поиска ниже.");
+                    found[x[0]] = res.data.items;
+                });
+            }, "secondary"));
+        });
+        box.append(row);
+        (found.video || []).forEach(function (v) {
+            if (!/^[\w-]{11}$/.test(v.id)) return;
+            const frame = document.createElement("iframe");
+            frame.referrerPolicy = "strict-origin-when-cross-origin"; // без этого YouTube не запускает ролик
+            frame.src = "https://www.youtube-nocookie.com/embed/" + v.id;
+            frame.title = v.title;
+            frame.allow = "encrypted-media; fullscreen; picture-in-picture";
+            frame.allowFullscreen = true;
+            box.append(frame);
+        });
+        const pics = el("div", "media-pics");
+        (found.images || []).forEach(function (p) {
+            const a = el("a");
+            a.href = p.page;
+            a.target = "_blank";
+            a.rel = "noopener noreferrer";
+            const img = document.createElement("img");
+            img.src = p.src;
+            img.alt = "";
+            a.append(img);
+            pics.append(a);
+        });
+        box.append(pics);
+        return box;
+    }
+
     // Свои записи по навыку: отдельные строки
     function drawNotes(s) {
         if (!s.notes) s.notes = [];
@@ -199,7 +243,8 @@
         shownTab = tab;
         sec.cards.forEach(function (c, n) {
             const card = el("div", fresh ? "skill-card appear d" + n : "skill-card");
-            card.append(el("strong", "", c.title), el("div", "skill-text", c.text), searchLinks(s.name + " " + c.title));
+            card.append(el("strong", "", c.title), el("div", "skill-text", c.text),
+                mediaBlock(s.id + c.title, s.name + " " + c.title), searchLinks(s.name + " " + c.title));
             if (c.task) {
                 const key = s.id + c.title;
                 const input = document.createElement("textarea");
