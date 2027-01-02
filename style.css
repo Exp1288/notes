@@ -354,3 +354,4 @@ button.secondary { background: transparent; color: var(--text); border: 1px soli
 .skill-card .option.wrong { background: rgba(229, 72, 77, .3); border-color: #e5484d; }
 #view-skills .plist-row textarea { flex: 1; min-width: 0; }
 .plist-row button { padding: 8px 12px; }
+.search-links a { padding: 6px 10px; border: 1px solid var(--border); border-radius: 8px; color: var(--text); text-decoration: none; font-size: .85rem; }
