@@ -126,6 +126,8 @@
         if (message) root.insertBefore(el("p", "hint", message), root.children[1] || null);
     }
 
+    window.skillNav = { get: function () { return openId; }, set: function (id) { openId = id; tab = -1; message = ""; } };
+
     window.renderSkills = function () {
         const a = document.activeElement;
         if (a && root.contains(a) && a.tagName === "TEXTAREA") return;

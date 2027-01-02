@@ -187,6 +187,8 @@
         });
     }
 
+    window.projectNav = { get: function () { return openProject; }, set: function (id) { openProject = id; openCommit = null; } };
+
     window.renderProjects = function () {
         // Пока пользователь печатает, синхронизация не должна перерисовывать поле
         const a = document.activeElement;
