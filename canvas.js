@@ -489,7 +489,9 @@
         $("zoom-reset").textContent = Math.round(zoom * 100) + "%";
         const step = GRID * zoom;
         canvasEl.style.backgroundSize = step + "px " + step + "px";
-        canvasEl.style.backgroundPosition = (pan.x - step / 2) + "px " + (pan.y - step / 2) + "px";
+        const shift = ui.gridLines ? 0 : step / 2; // точка стоит в центре клетки, линии по краям
+        canvasEl.style.backgroundPosition = (pan.x - shift) + "px " + (pan.y - shift) + "px";
+        canvasEl.classList.toggle("lines", !!ui.gridLines);
         canvasEl.classList.toggle("no-grid", !gridOn() || step < 7);
         drawSel();
         drawMini();
@@ -749,7 +751,13 @@
     $("zoom-out").addEventListener("click", function () { zoomCenter(1 / 1.2); });
     $("zoom-reset").addEventListener("click", function () { zoom = 1; pan.x = 20; pan.y = 20; setTransform(); });
     $("zoom-fit").addEventListener("click", fitAll);
-    $("cv-grid").addEventListener("click", function () { ui.grid = !gridOn(); saveUI(); setTransform(); updateNav(); });
+    $("cv-grid").addEventListener("click", function () {
+        // По кругу: точки, линии, без сетки
+        if (!gridOn()) { ui.grid = true; ui.gridLines = false; }
+        else if (!ui.gridLines) ui.gridLines = true;
+        else ui.grid = false;
+        saveUI(); setTransform(); updateNav();
+    });
     $("cv-snap").addEventListener("click", function () { ui.snap = !snapOn(); saveUI(); updateNav(); });
     $("cv-mini").addEventListener("click", function () { ui.mini = !miniOn(); saveUI(); drawMini(); updateNav(); });
     $("cv-full").addEventListener("click", function () {

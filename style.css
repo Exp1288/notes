@@ -338,3 +338,7 @@ button.secondary { background: transparent; color: var(--text); border: 1px soli
 .quad .link-btn { padding: 2px; font-size: .9rem; }
 .quad .progress-row progress { height: 8px; }
 .pool-box { margin-top: 10px; }
+
+/* Линейная сетка */
+.canvas.lines { background-image: linear-gradient(color-mix(in srgb, var(--muted) 30%, transparent) 1px, transparent 1px), linear-gradient(90deg, color-mix(in srgb, var(--muted) 30%, transparent) 1px, transparent 1px); }
+.canvas.no-grid { background-image: none; }
