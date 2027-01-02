@@ -346,3 +346,11 @@ button.secondary { background: transparent; color: var(--text); border: 1px soli
 /* ---------- Ссылки ---------- */
 .wl { color: light-dark(#1a56db, #7cb0ff); text-decoration: underline; cursor: pointer; }
 .link-go { position: fixed; z-index: 50; max-width: 230px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; box-shadow: 0 4px 14px rgba(0, 0, 0, .3); }
+
+/* Тесты и записи в навыках */
+.quiz-controls select { width: auto; }
+.skill-card .option { align-self: stretch; text-align: left; }
+.skill-card .option.right { background: rgba(48, 164, 108, .3); border-color: #30a46c; }
+.skill-card .option.wrong { background: rgba(229, 72, 77, .3); border-color: #e5484d; }
+#view-skills .plist-row textarea { flex: 1; min-width: 0; }
+.plist-row button { padding: 8px 12px; }

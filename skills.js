@@ -4,6 +4,93 @@
     const root = $("view-skills");
     let openId = null, tab = -1, shownTab = -1, busy = false, message = "";
     const answers = {}, feedback = {};
+    let mode = "", level = "средний", open = false, quiz = null;
+
+    function select(value, options, change) {
+        const s = document.createElement("select");
+        s.disabled = busy;
+        options.forEach(function (o) { s.add(new Option(o[1], o[0])); });
+        s.value = value;
+        s.addEventListener("change", function () { change(s.value); });
+        return s;
+    }
+
+    function textBox(value, rows, max, placeholder, change) {
+        const t = document.createElement("textarea");
+        t.rows = rows;
+        t.maxLength = max;
+        t.value = value;
+        t.placeholder = placeholder;
+        t.addEventListener("input", function () { change(t.value); });
+        return t;
+    }
+
+    // Свои записи по навыку: отдельные строки
+    function drawNotes(s) {
+        if (!s.notes) s.notes = [];
+        s.notes.forEach(function (value, i) {
+            const row = el("div", "plist-row");
+            row.append(textBox(value, 2, 300, "Что узнал", function (v) { s.notes[i] = v; touch(s); save(); }),
+                button("✕", function () { s.notes.splice(i, 1); touch(s); save(); draw(); }, "secondary"));
+            root.append(row);
+        });
+        if (s.notes.length < 20) {
+            root.append(button("＋ Добавить строку", function () { s.notes.push(""); touch(s); save(); draw(); }, "secondary"));
+        }
+    }
+
+    // Тест и практические задачи
+    function drawQuiz(s) {
+        const practice = mode === "task";
+        const controls = el("div", "row quiz-controls");
+        controls.append(select(level, [["лёгкий", "Лёгкий"], ["средний", "Средний"], ["сложный", "Сложный"]], function (v) { level = v; }));
+        if (practice) {
+            controls.append(select(open ? "open" : "choice", [["choice", "С вариантами ответа"], ["open", "Отвечаю сам"]],
+                function (v) { open = v === "open"; }));
+        }
+        controls.append(button(practice ? "Получить задачи" : "Получить тест", function () {
+            const self = practice && open;
+            run(async function () {
+                const text = await ask({ action: "quiz", skill: s.name, level: level, practice: practice, open: self });
+                const list = JSON.parse(text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1)).questions;
+                const good = (Array.isArray(list) ? list : []).filter(function (x) {
+                    return x && x.q && (self || (Array.isArray(x.options) && x.options[x.answer] !== undefined));
+                });
+                if (!good.length) throw new Error("ИИ вернул пустой ответ, попробуйте ещё раз.");
+                quiz = { skill: s.id, mode: mode, self: self, list: good };
+            });
+        }));
+        root.append(controls);
+        if (!quiz || quiz.skill !== s.id || quiz.mode !== mode) return;
+
+        quiz.list.forEach(function (q, n) {
+            const card = el("div", "skill-card");
+            card.append(el("strong", "", (n + 1) + ". " + q.q));
+            if (quiz.self) {
+                card.append(textBox(q.mine || "", 4, 6000, "Ваш ответ", function (v) { q.mine = v; }),
+                    button("Проверить", function () {
+                        if (!String(q.mine || "").trim()) return;
+                        run(async function () {
+                            q.result = await ask({ action: "check", skill: s.name, task: q.q, answer: q.mine });
+                        });
+                    }));
+                if (q.result) card.append(el("div", "skill-text feedback", q.result));
+            } else {
+                q.options.forEach(function (option, i) {
+                    const state = q.picked === undefined ? "" : i === q.answer ? " right" : i === q.picked ? " wrong" : "";
+                    card.append(button(String(option), function () {
+                        if (q.picked === undefined) { q.picked = i; draw(); }
+                    }, "secondary option" + state));
+                });
+                if (q.picked !== undefined && q.explain) card.append(el("div", "skill-text feedback", q.explain));
+            }
+            root.append(card);
+        });
+        if (!quiz.self && quiz.list.every(function (q) { return q.picked !== undefined; })) {
+            const right = quiz.list.filter(function (q) { return q.picked === q.answer; }).length;
+            root.append(el("h2", "", "Верно: " + right + " из " + quiz.list.length));
+        }
+    }
 
     function button(label, fn, cls) {
         const b = el("button", cls || "", label);
@@ -74,6 +161,14 @@
                 tombstone(s); save(); openId = null; draw();
             }, "delete-button"));
         root.append(head, el("h2", "", "🎓 " + s.name));
+
+        const tools = el("div", "tabs");
+        [["", "📚 Программа"], ["test", "📝 Тест"], ["task", "🛠 Задачи"], ["notes", "🗒 Мои записи"]].forEach(function (x) {
+            tools.append(button(x[1], function () { mode = x[0]; message = ""; draw(); }, mode === x[0] ? "tab active" : "tab"));
+        });
+        root.append(tools);
+        if (mode === "notes") { drawNotes(s); return; }
+        if (mode) { drawQuiz(s); return; }
 
         const tiles = el("div", "tiles");
         s.sections.forEach(function (sec, i) {

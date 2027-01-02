@@ -684,7 +684,8 @@ function cleanData(kind, d) {
     if (kind === "skill") {
         const str = function (v, n) { return String(v || "").slice(0, n); };
         const list = function (v, n) { return (Array.isArray(v) ? v : []).slice(0, n).filter(Boolean); };
-        return { name: str(d.name, 100), sections: list(d.sections, 5).map(function (x) {
+        return { name: str(d.name, 100), notes: (Array.isArray(d.notes) ? d.notes : []).slice(0, 20).map(function (x) { return str(x, 300); }),
+            sections: list(d.sections, 5).map(function (x) {
             return { title: str(x.title, 60), cards: list(x.cards, 6).map(function (c) {
                 return { title: str(c.title, 100), text: str(c.text, 700), task: c.task === true };
             }) };
