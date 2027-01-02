@@ -2,7 +2,7 @@
 (function () {
     "use strict";
     const root = $("view-projects");
-    let openProject = null, openCommit = null;
+    let openProject = null, openCommit = null, showArchive = false;
 
     const alive = function (list) { return list.filter(function (x) { return !x.deleted; }); };
     const history = function (id) {
@@ -84,7 +84,14 @@
     }
 
     function drawList() {
-        root.append(button("＋ Новый проект", function () {
+        const done = alive(db.projects).filter(function (p) { return p.archived; }).length;
+        const switcher = el("div", "tabs");
+        [[false, "Активные"], [true, "📦 Архив (" + done + ")"]].forEach(function (x) {
+            switcher.append(button(x[1], function () { showArchive = x[0]; renderProjects(); },
+                showArchive === x[0] ? "tab active" : "tab"));
+        });
+        root.append(switcher);
+        if (!showArchive) root.append(button("＋ Новый проект", function () {
             const name = ask("Название проекта").slice(0, MAX_FOLDER);
             if (!name) return;
             db.projects.push({ id: crypto.randomUUID(), name: name, text: "", progress: 0,
@@ -93,13 +100,13 @@
             renderProjects();
         }));
         const grid = el("div", "projects-grid");
-        alive(db.projects).forEach(function (p) {
+        alive(db.projects).filter(function (p) { return !!p.archived === showArchive; }).forEach(function (p) {
             const card = button("", function () { openProject = p.id; openCommit = null; renderProjects(); }, "project-card");
             card.append(el("strong", "", "📁 " + p.name), bar(p.progress),
                 el("small", "hint", "Версий: " + history(p.id).length));
             grid.append(card);
         });
-        if (!grid.childElementCount) grid.append(el("p", "empty-message", "Пока нет проектов."));
+        if (!grid.childElementCount) grid.append(el("p", "empty-message", showArchive ? "В архиве пока пусто." : "Пока нет проектов."));
         root.append(grid);
     }
 
@@ -111,6 +118,14 @@
                 const name = ask("Новое название", p.name).slice(0, MAX_FOLDER);
                 if (!name) return;
                 p.name = name; touch(p); save(); renderProjects();
+            }, "secondary"),
+            button(p.archived ? "Вернуть из архива" : "✔ Завершить и в архив", function () {
+                p.archived = !p.archived;
+                if (p.archived) p.progress = 100;
+                touch(p); save();
+                openProject = null;
+                showArchive = false;
+                renderProjects();
             }, "secondary"),
             button("Удалить проект", function () {
                 if (!confirm("Удалить проект «" + p.name + "» и всю его историю?")) return;
