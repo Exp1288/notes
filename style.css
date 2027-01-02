@@ -344,10 +344,12 @@ button.secondary { background: transparent; color: var(--text); border: 1px soli
 .canvas.no-grid { background-image: none; }
 
 /* ---------- Граф и ссылки ---------- */
-.graph { position: relative; display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 28px; align-items: start; }
-.graph-folder { display: flex; flex-wrap: wrap; align-content: flex-start; gap: 10px; min-height: 240px; padding: 14px; border: 2px solid var(--border); border-radius: 12px; background: var(--card); }
-.graph-folder h3 { width: 100%; margin: 0; font-size: 1rem; }
-.graph-note { max-width: 100%; padding: 8px 12px; background: var(--bg); color: var(--text); border: 1px solid var(--accent); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.graph svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 1; }
-.graph line { stroke: var(--accent); stroke-width: 2; opacity: .6; }
+.graph-svg { width: 100%; height: calc(100dvh - 190px); min-height: 380px; background: var(--card); border: 1px solid var(--border); border-radius: 12px; touch-action: none; user-select: none; cursor: grab; }
+.graph-svg text { fill: var(--text); font-size: 13px; }
+.graph-svg line { stroke: var(--muted); stroke-width: 1.5; opacity: .6; }
+.graph-box { cursor: move; }
+.graph-box rect { fill: color-mix(in srgb, var(--accent) 7%, transparent); stroke: var(--accent); stroke-width: 1.5; }
+.graph-node { cursor: pointer; }
+.graph-node circle { fill: var(--muted); }
+.graph-node:hover circle { fill: var(--accent); }
 .link-go { position: fixed; z-index: 50; max-width: 230px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; box-shadow: 0 4px 14px rgba(0, 0, 0, .3); }
