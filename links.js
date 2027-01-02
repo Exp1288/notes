@@ -7,6 +7,19 @@
     const findNote = function (name) { return alive(db.notes).find(function (n) { return norm(n.title) === norm(name); }); };
     const findProject = function (name) { return alive(db.projects).find(function (p) { return norm(p.name) === norm(name); }); };
 
+    // Обычные адреса: https://… и www.… (точка или скобка в конце в адрес не входит)
+    const URLS = /(?:https?:\/\/|www\.)[^\s<>"\[\]]*[^\s<>"\[\].,;:!?)»]/gi;
+    const href = function (u) { return /^www\./i.test(u) ? "https://" + u : u; };
+    function tokens(text) {
+        const wiki = Array.from(text.matchAll(LINK)).map(function (m) {
+            return { start: m.index, end: m.index + m[0].length, text: m[1], url: false };
+        });
+        const web = Array.from(text.matchAll(URLS)).map(function (m) {
+            return { start: m.index, end: m.index + m[0].length, text: m[0], url: true };
+        }).filter(function (u) { return !wiki.some(function (w) { return u.start < w.end && u.end > w.start; }); });
+        return wiki.concat(web).sort(function (a, b) { return a.start - b.start; });
+    }
+
     // Превращает [[текст]] в ссылку. Ту, внутри которой стоит курсор, не трогаем: её правят
     function decorate(box) {
         const walker = document.createTreeWalker(box, NodeFilter.SHOW_TEXT);
@@ -16,15 +29,15 @@
         }
         const sel = getSelection();
         nodes.forEach(function (node) {
-            const found = Array.from(node.textContent.matchAll(LINK)).reverse();
-            found.forEach(function (m) {
-                const start = m.index, end = start + m[0].length;
+            tokens(node.textContent).reverse().forEach(function (t) {
+                const start = t.start, end = t.end;
                 const here = sel.anchorNode === node;
-                if (here && sel.anchorOffset > start && sel.anchorOffset < end) return;
+                // Адрес, который ещё печатают (курсор в конце), пока не трогаем
+                if (here && sel.anchorOffset > start && (sel.anchorOffset < end || (t.url && sel.anchorOffset === end))) return;
                 const typed = here && sel.anchorOffset === end;
                 const rest = node.splitText(start);
-                rest.splitText(m[0].length);
-                const link = el("span", "wl", m[1]);
+                rest.splitText(end - start);
+                const link = el("span", t.url ? "wl url" : "wl", t.text);
                 link.contentEditable = "false";
                 rest.replaceWith(link);
                 if (typed) { // только что допечатали: ставим курсор после ссылки
@@ -42,7 +55,7 @@
     // Для сохранения возвращаем ссылкам вид [[текст]]
     window.linksRaw = function (box) {
         const copy = box.cloneNode(true);
-        copy.querySelectorAll(".wl").forEach(function (a) { a.replaceWith("[[" + a.textContent + "]]"); });
+        copy.querySelectorAll(".wl").forEach(function (a) { a.replaceWith(a.classList.contains("url") ? a.textContent : "[[" + a.textContent + "]]"); });
         return copy.innerHTML;
     };
 
@@ -63,17 +76,20 @@
     document.body.append(go);
     let target = "", hideTimer = 0;
 
-    function show(name, x, y) {
+    let web = false;
+    function show(name, x, y, isUrl) {
         clearTimeout(hideTimer);
         target = name;
-        go.textContent = findNote(name) || findProject(name) ? "Перейти: " + name + " →" : "Создать заметку «" + name + "»";
+        web = !!isUrl;
+        go.textContent = web ? "Открыть " + name.replace(/^https?:\/\//i, "") + " ↗"
+            : findNote(name) || findProject(name) ? "Перейти: " + name + " →" : "Создать заметку «" + name + "»";
         go.style.left = Math.max(8, Math.min(x, innerWidth - 240)) + "px";
         go.style.top = Math.min(y, innerHeight - 56) + "px";
         go.hidden = false;
     }
     function showFor(link) {
         const r = link.getBoundingClientRect();
-        show(link.textContent.trim(), r.left, r.bottom + 2);
+        show(link.textContent.trim(), r.left, r.bottom + 2, link.classList.contains("url"));
     }
     function hideSoon() { // задержка, чтобы успеть довести курсор до кнопки
         clearTimeout(hideTimer);
@@ -92,10 +108,11 @@
     document.addEventListener("dblclick", function (e) {
         const link = e.target;
         if (!link.classList.contains("wl") || !editorEl.contains(link)) return;
-        const text = document.createTextNode("[[" + link.textContent + "]]");
+        const isUrl = link.classList.contains("url");
+        const text = document.createTextNode(isUrl ? link.textContent : "[[" + link.textContent + "]]");
         link.replaceWith(text);
         editorEl.focus();
-        getSelection().collapse(text, text.length - 2);
+        getSelection().collapse(text, text.length - (isUrl ? 0 : 2));
         go.hidden = true;
     });
 
@@ -106,14 +123,15 @@
         if (field.classList.contains("wl")) { showFor(field); return; }
         go.hidden = true;
         if (field.tagName !== "TEXTAREA" && field.type !== "text") return;
-        const found = Array.from(field.value.matchAll(LINK)).find(function (m) {
-            return field.selectionStart >= m.index && field.selectionStart <= m.index + m[0].length;
+        const found = tokens(field.value).find(function (t) {
+            return field.selectionStart >= t.start && field.selectionStart <= t.end;
         });
-        if (found) show(found[1].trim(), e.clientX, e.clientY + 14);
+        if (found) show(found.text.trim(), e.clientX, e.clientY + 14, found.url);
     });
 
     go.addEventListener("click", function () {
         go.hidden = true;
+        if (web) { window.open(href(target), "_blank", "noopener,noreferrer"); return; }
         const note = findNote(target), project = findProject(target);
         if (note) openNote(note.id);
         else if (project) showProject(project.id);
