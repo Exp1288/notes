@@ -810,7 +810,9 @@ $("import-file").addEventListener("change", function () {
 
 const DEFAULTS = { theme: "system", accent: "#315efb", font: "16" };
 const saved = readJSON(SETTINGS_KEY) || {};
+const SKINS = { classic: "#315efb", minimal: "#37352f", sharp: "#d6246e", pastel: "#7c5cd6", paper: "#8a4b2a", glass: "#5b46e0", neon: "#0f8a6a" };
 const settings = {
+    skin: Object.keys(SKINS).includes(saved.skin) ? saved.skin : "classic",
     theme: ["system", "light", "dark"].includes(saved.theme) ? saved.theme : DEFAULTS.theme,
     accent: /^#[0-9a-f]{6}$/i.test(saved.accent) ? saved.accent : DEFAULTS.accent,
     font: ["14", "16", "18"].includes(saved.font) ? saved.font : DEFAULTS.font
@@ -820,7 +822,12 @@ function applySettings() {
     const root = document.documentElement;
     if (settings.theme === "system") root.removeAttribute("data-theme");
     else root.setAttribute("data-theme", settings.theme);
-    root.style.setProperty("--accent", settings.accent);
+    root.setAttribute("data-skin", settings.skin);
+    // Свой цвет кнопок важнее цвета стиля
+    if (settings.accent === DEFAULTS.accent) {
+        root.style.removeProperty("--accent");
+        if (settings.skin !== "classic") root.style.setProperty("--accent", SKINS[settings.skin]);
+    } else root.style.setProperty("--accent", settings.accent);
     root.style.setProperty("--fs", settings.font + "px");
 
     const bg = getComputedStyle(root).getPropertyValue("--bg").trim();
@@ -839,6 +846,7 @@ function bindSetting(id, key) {
 }
 
 bindSetting("set-theme", "theme");
+bindSetting("set-skin", "skin");
 bindSetting("set-accent", "accent");
 bindSetting("set-font", "font");
 applySettings();

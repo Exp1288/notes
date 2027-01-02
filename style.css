@@ -288,3 +288,35 @@ button.secondary { background: transparent; color: var(--text); border: 1px soli
 .d4 { animation-delay: .24s !important; } .d5 { animation-delay: .3s !important; }
 @keyframes appear { from { opacity: 0; transform: translateY(8px); } }
 @media (prefers-reduced-motion: reduce) { .skill-card.appear { animation: none; } }
+
+/* ========== Стили оформления ========== */
+:root[data-skin="minimal"] { --bg: light-dark(#fff, #191919); --card: light-dark(#f7f6f3, #252525); --text: light-dark(#37352f, #e6e6e4); --border: light-dark(#e9e9e7, #383838); }
+[data-skin="minimal"] :is(button, input, select, textarea, .panel, .quad, .card, .canvas, .rich, .skill-card) { border-radius: 4px; }
+[data-skin="minimal"] body { font-family: system-ui, sans-serif; }
+[data-theme="dark"][data-skin="minimal"] :is(.tab.active, button:not([class])) { filter: brightness(1.5); }
+
+:root[data-skin="sharp"] { --bg: light-dark(#fff3b0, #17151f); --card: light-dark(#fff, #25222f); --text: light-dark(#111, #fff); --muted: light-dark(#444, #bbb); --border: light-dark(#111, #eee); }
+[data-skin="sharp"] :is(button, input, select, textarea, .panel, .quad, .card:not(.shape), .canvas, .rich, .skill-card, .commit, .diff, .cv-ui, .q-item) { border-radius: 0; }
+[data-skin="sharp"] :is(.tab, .tile, .project-card, .quad, .skill-card, .panel) { border: 2px solid var(--border); box-shadow: 4px 4px 0 var(--border); }
+[data-skin="sharp"] .q0 { border-top: 6px solid #e5484d; }
+[data-skin="sharp"] body { font-family: "Trebuchet MS", sans-serif; }
+
+:root[data-skin="pastel"] { --bg: light-dark(#fdf1f7, #221d2b); --card: light-dark(#fff, #2e2839); --border: light-dark(#eed9ee, #463d55); }
+[data-skin="pastel"] :is(button, select, input:not([type="color"])) { border-radius: 999px; }
+[data-skin="pastel"] :is(.panel, .quad, .rich, .skill-card, .tile, .project-card) { border-radius: 22px; }
+[data-skin="pastel"] .tile:nth-child(3n+1):not(.on), [data-skin="pastel"] .q0 { background: light-dark(#ffe0e9, #44293a); }
+[data-skin="pastel"] .tile:nth-child(3n+2):not(.on), [data-skin="pastel"] .q1 { background: light-dark(#dcefff, #26384a); }
+[data-skin="pastel"] .tile:nth-child(3n):not(.on), [data-skin="pastel"] .q2 { background: light-dark(#e0f6e4, #27402f); }
+
+:root[data-skin="paper"] { --bg: light-dark(#f1e7d3, #211c16); --card: light-dark(#fbf5e6, #2d261e); --text: light-dark(#3b2f20, #eadfca); --muted: light-dark(#6f604a, #b3a48b); --border: light-dark(#d8c7a5, #4a3f30); }
+[data-skin="paper"] body { font-family: Georgia, serif; }
+[data-skin="paper"] .rich { line-height: 28px; background-image: repeating-linear-gradient(transparent 0 27px, var(--border) 27px 28px); background-position: 0 14px; background-attachment: local; }
+
+:root[data-skin="glass"] { --bg: light-dark(#dfe6ff, #14122b); --card: light-dark(rgba(255,255,255,.72), rgba(40,36,80,.72)); --border: light-dark(rgba(255,255,255,.9), rgba(255,255,255,.18)); }
+[data-skin="glass"] body { background: linear-gradient(135deg, light-dark(#c9d6ff, #1b1640), light-dark(#f6d5f7, #3a1c5c), light-dark(#c2f0f0, #0f3a48)) fixed; }
+[data-skin="glass"] :is(.sidebar, .panel, .quad, .skill-card, .tile:not(.on), .project-card) { backdrop-filter: blur(14px); box-shadow: 0 8px 24px rgba(40, 30, 90, .15); }
+
+:root[data-skin="neon"] { color-scheme: dark; --bg: #07090f; --card: #10141f; --text: #d9fff4; --muted: #7fb5a8; --border: #1f6f5c; }
+[data-skin="neon"] body { font-family: "Courier New", monospace; }
+[data-skin="neon"] :is(.tab.active, .tile, .quad, .project-card, .skill-card) { box-shadow: 0 0 10px rgba(45, 255, 196, .3); }
+[data-skin="neon"] :is(button, input, select, .quad, .tile, .skill-card) { border-radius: 2px; }

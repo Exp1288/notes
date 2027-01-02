@@ -1,4 +1,4 @@
-const CACHE_NAME = "my-notes-v11";
+const CACHE_NAME = "my-notes-v12";
 
 const FILES_TO_CACHE = [
     "./", "./index.html", "./style.css", "./script.js", "./canvas.js", "./projects.js", "./skills.js",
