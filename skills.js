@@ -25,20 +25,6 @@
         return t;
     }
 
-    // Поиск по теме карточки: такие ссылки всегда открываются, в отличие от придуманных ИИ
-    function searchLinks(topic) {
-        const row = el("div", "row search-links");
-        [["▶ Видео на YouTube", "https://www.youtube.com/results?search_query="],
-            ["🖼 Картинки", "https://www.google.com/search?tbm=isch&q="]].forEach(function (x) {
-            const a = el("a", "", x[0]);
-            a.href = x[1] + encodeURIComponent(topic);
-            a.target = "_blank";
-            a.rel = "noopener noreferrer";
-            row.append(a);
-        });
-        return row;
-    }
-
     // Свои записи по навыку: отдельные строки
     function drawNotes(s) {
         if (!s.notes) s.notes = [];
@@ -199,7 +185,7 @@
         shownTab = tab;
         sec.cards.forEach(function (c, n) {
             const card = el("div", fresh ? "skill-card appear d" + n : "skill-card");
-            card.append(el("strong", "", c.title), el("div", "skill-text", c.text), searchLinks(s.name + " " + c.title));
+            card.append(el("strong", "", c.title), el("div", "skill-text", c.text));
             if (c.task) {
                 const key = s.id + c.title;
                 const input = document.createElement("textarea");
