@@ -648,12 +648,13 @@ document.querySelectorAll(".tab").forEach(function (b) {
 function render() {
     renderSide();
     document.querySelectorAll(".tab").forEach(function (b) { b.classList.toggle("active", b.dataset.view === view); });
-    ["editor", "matrix", "canvas", "projects", "skills"].forEach(function (v) { $("view-" + v).hidden = v !== view; });
+    ["editor", "matrix", "canvas", "projects", "skills", "graph"].forEach(function (v) { $("view-" + v).hidden = v !== view; });
     if (view === "editor") renderEditor();
     else if (view === "matrix") renderMatrix();
     else if (view === "canvas") { if (typeof renderCanvas === "function") renderCanvas(); }
     else if (view === "projects") { if (typeof renderProjects === "function") renderProjects(); }
-    else if (typeof renderSkills === "function") renderSkills();
+    else if (view === "skills") { if (typeof renderSkills === "function") renderSkills(); }
+    else if (typeof renderGraph === "function") renderGraph();
 }
 
 /* ---------- Проверка данных (с сервера и из файла) ---------- */

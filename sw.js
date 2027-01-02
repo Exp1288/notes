@@ -1,7 +1,7 @@
-const CACHE_NAME = "my-notes-v18";
+const CACHE_NAME = "my-notes-v19";
 
 const FILES_TO_CACHE = [
-    "./", "./index.html", "./style.css", "./script.js", "./canvas.js", "./projects.js", "./skills.js",
+    "./", "./index.html", "./style.css", "./script.js", "./canvas.js", "./projects.js", "./skills.js", "./graph.js",
     "./config.js", "./supabase.min.js", "./manifest.json"
 ];
 

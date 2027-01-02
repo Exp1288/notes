@@ -106,6 +106,7 @@
                 <button class="tab" data-view="canvas">Холст</button>
                 <button class="tab" data-view="projects">Проекты</button>
                 <button class="tab" data-view="skills">Навыки</button>
+                <button class="tab" data-view="graph">Граф</button>
             </nav>
 
             <section id="view-editor">
@@ -142,6 +143,7 @@
                             <option>Verdana</option>
                             <option>Trebuchet MS</option>
                         </select>
+                        <select id="fmt-link" aria-label="Вставить ссылку на заметку"></select>
                         <button id="note-img-btn" title="Вставить фото">🖼</button>
                         <input id="note-img" type="file" accept="image/*" multiple hidden>
                     </div>
@@ -166,6 +168,7 @@
 
             <section id="view-projects" hidden></section>
             <section id="view-skills" hidden></section>
+            <section id="view-graph" hidden></section>
 
             <section id="view-canvas" hidden>
                 <div class="row canvas-tools">
@@ -240,5 +243,6 @@
     <script src="canvas.js"></script>
     <script src="projects.js"></script>
     <script src="skills.js"></script>
+    <script src="graph.js"></script>
 </body>
 </html>
